@@ -12,12 +12,15 @@ describe("normalizePath", () => {
     expect(normalizePath("/etc/hosts", ctx)).toBe("/etc/hosts");
   });
 
-  test("collapses the random parts of temp paths", () => {
-    expect(normalizePath("/tmp/jest_rs/cache-1734567890123.json", ctx)).toBe(
-      "<tmp>/jest_rs/cache-*.json",
-    );
-    expect(normalizePath("/private/tmp/vitest-a8Xk2p/out.txt", ctx)).toBe("<tmp>/vitest-*/out.txt");
-    expect(normalizePath("/tmp/pino-8854-3/log", ctx)).toBe("<tmp>/pino-*-3/log");
+  test("keeps only the readable start of temp names", () => {
+    expect(normalizePath("/tmp/jest_rs/cache-1734567890123.json", ctx)).toBe("<tmp>/jest_rs/*");
+    expect(normalizePath("/private/tmp/vitest-a8Xk2p/out.txt", ctx)).toBe("<tmp>/vitest-*");
+    expect(normalizePath("/tmp/pino-8854-3/log", ctx)).toBe("<tmp>/pino-*");
+    expect(normalizePath("/tmp/ghostdiff-test-1734.txt", ctx)).toBe("<tmp>/ghostdiff-test-*");
+    expect(normalizePath("/tmp/out.txt", ctx)).toBe("<tmp>/out.txt");
+    // Random IDs (nanoid, Math.random) of any shape
+    expect(normalizePath("/tmp/eKW-Hq_9xLp2/ssr/a.js", ctx)).toBe("<tmp>/*");
+    expect(normalizePath("/tmp/Xk2p", ctx)).toBe("<tmp>/*");
   });
 
   test("collapses timestamps and IDs everywhere, but keeps real names", () => {
@@ -42,12 +45,12 @@ describe("collapseRandom", () => {
   test("keeps ordinary words", () => {
     expect(collapseRandom("node_modules")).toBe("node_modules");
     expect(collapseRandom("snapshot.json")).toBe("snapshot.json");
+    expect(collapseRandom("base64.ts")).toBe("base64.ts");
   });
 
-  test("replaces IDs, timestamps and temp suffixes", () => {
+  test("replaces IDs and timestamps", () => {
     expect(collapseRandom("3f2c9a1e-77aa-4b1c-9d2e-0123456789ab")).toBe("*");
     expect(collapseRandom("run-1734567890")).toBe("run-*");
-    expect(collapseRandom("tmp-x7Kq9z")).toBe("tmp-*");
   });
 });
 
