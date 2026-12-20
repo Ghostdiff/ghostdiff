@@ -61,6 +61,15 @@ Ghostdiff runs the PR's code. The Action runs only on `pull_request` (forks get 
 - Tooling: pnpm workspaces + Turborepo, TypeScript 7, Node 22+, tsup, Vitest, Changesets, Biome (lint + format)
 - Type declarations come from `tsc` (`tsconfig.build.json`), not tsup: tsup's dts step needs the TypeScript compiler API, which TypeScript 7 no longer ships. Only `@ghostdiff/core` publishes types.
 - The action's `dist/` must be committed when the action is released (GitHub runs it directly); handled in step 4.
+- Watcher (step 1):
+  - One preload file (`dist/preload.js`, no code splitting) loaded with `NODE_OPTIONS=--import`. It does nothing unless `GHOSTDIFF_OUT` is set.
+  - Child processes get it through `NODE_OPTIONS`; when code passes its own `env`, the watcher adds its variables back.
+  - Worker threads ignore `NODE_OPTIONS`, so `Worker` is wrapped: `--import` is added to `execArgv`, and code-string workers get a first line that loads the watcher.
+  - `process.env` is a Proxy. Reads made by Node itself (top stack frame is `node:`) are ignored; copying the whole environment is one `env *` event.
+  - Each event names the first package on the stack and the first project file. Test tools that only pass calls along (spies, runners, TS loaders, coverage) are skipped when anything else is on the stack.
+  - Every new event is appended to `<GHOSTDIFF_OUT>/<pid>-<thread>.ndjson` at once, so a killed worker keeps what it saw.
+  - Paths become `<root>/…`, `<tmp>/…`, `~/…`, with timestamps and IDs replaced by `*`; local servers become `localhost:*`.
+  - `ghostdiff watch -- <command>` runs a command under the watcher and lists what project code did.
 - Layout:
 
 ```
