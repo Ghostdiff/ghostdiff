@@ -117,7 +117,7 @@ describe("watch: plain Node", () => {
     expect(events).toEqual(
       expect.arrayContaining([
         "fs.read <root>/.env <root>/main.mjs",
-        "fs.write <tmp>/ghostdiff-test-*.txt <root>/main.mjs",
+        "fs.write <tmp>/ghostdiff-test-* <root>/main.mjs",
       ]),
     );
     expect(events.some((e) => e.includes("package.json"))).toBe(false);

@@ -38,16 +38,16 @@
 
 ## Build order
 
-| Step                          | Goal                                                             | Done when                                                     |
-| ----------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------- |
-| 0. Setup ✅                   | Monorepo: pnpm + Turborepo, TypeScript, Vitest, Changesets, CI   | `pnpm build` and `pnpm test` pass                             |
-| 1. Watcher (riskiest — first) | Record network/secrets/files/processes for one test run          | Works on 3 real OSS projects, including Vitest worker threads |
-| 2. Compare                    | Run base and head, diff                                          | `npx ghostdiff diff main` prints a report                     |
-| 3. Extra checks               | Dependency checks + "added but not tested"                       | Catches a new package and an untested `fetch`                 |
-| 4. Reports + Action           | Markdown, JSON, SARIF; Action posts one self-updating PR comment | Works on a test repo's PRs                                    |
-| 5. MCP server                 | `ghostdiff_run`, `ghostdiff_explain` tools                       | Claude Code can check its own change                          |
-| 6. Real-world test            | 20 real PRs, incl. re-created npm attacks                        | < 1 noisy finding per PR on average                           |
-| 7. Launch                     | Docs, README demo GIF, poll results                              | Post on X, Reddit, Hacker News                                |
+| Step                             | Goal                                                             | Done when                                                     |
+| -------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------- |
+| 0. Setup ✅                      | Monorepo: pnpm + Turborepo, TypeScript, Vitest, Changesets, CI   | `pnpm build` and `pnpm test` pass                             |
+| 1. Watcher (riskiest — first) ✅ | Record network/secrets/files/processes for one test run          | Works on 3 real OSS projects, including Vitest worker threads |
+| 2. Compare ✅                    | Run base and head, diff                                          | `npx ghostdiff diff main` prints a report                     |
+| 3. Extra checks                  | Dependency checks + "added but not tested"                       | Catches a new package and an untested `fetch`                 |
+| 4. Reports + Action              | Markdown, JSON, SARIF; Action posts one self-updating PR comment | Works on a test repo's PRs                                    |
+| 5. MCP server                    | `ghostdiff_run`, `ghostdiff_explain` tools                       | Claude Code can check its own change                          |
+| 6. Real-world test               | 20 real PRs, incl. re-created npm attacks                        | < 1 noisy finding per PR on average                           |
+| 7. Launch                        | Docs, README demo GIF, poll results                              | Post on X, Reddit, Hacker News                                |
 
 **Targets:** setup < 5 minutes; runtime < 2x the normal test time; short, trustworthy reports.
 
@@ -70,6 +70,13 @@ Ghostdiff runs the PR's code. The Action runs only on `pull_request` (forks get 
   - Every new event is appended to `<GHOSTDIFF_OUT>/<pid>-<thread>.ndjson` at once, so a killed worker keeps what it saw.
   - Paths become `<root>/…`, `<tmp>/…`, `~/…`, with timestamps and IDs replaced by `*`; local servers become `localhost:*`.
   - `ghostdiff watch -- <command>` runs a command under the watcher and lists what project code did.
+  - Temp paths keep only the readable start of the first name (`<tmp>/pino-*`): random IDs come in every shape.
+- Compare (step 2):
+  - The base ref is checked out with `git worktree` into a temp folder and installed with the lockfile's package manager (`npm ci`, `pnpm install --frozen-lockfile`, …). "Your changes" is the current checkout, uncommitted changes included, run in place.
+  - The two runs are sequential, so tests that use fixed ports don't collide.
+  - A capability is new only if nothing did it on the base (same kind + target). Moving a call to another file is not a change.
+  - Tool caches (`node_modules/.vite`, `coverage/`, `.turbo`, …) are ignored: only the fresh base checkout writes them.
+  - Checked on ofetch: no changes → "No new behavior"; three lines of hidden telemetry → exactly the new host and `NPM_TOKEN`.
 - Layout:
 
 ```
