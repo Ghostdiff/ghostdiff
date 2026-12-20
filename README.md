@@ -1,10 +1,13 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="Ghostdiff" width="700"/>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo.svg" alt="Ghostdiff" width="96">
+  </picture>
 </p>
 
-<p align="center">
-  <strong>See the changes your diff doesn't show.</strong>
-</p>
+<h1 align="center">Ghostdiff</h1>
+
+<p align="center">See the changes your diff doesn't show.</p>
 
 <p align="center">
   <a href="#install">Install</a> &middot;
@@ -134,14 +137,14 @@ Works with Claude Code, Cursor, and any MCP-compatible agent.
 
 ## What it detects
 
-| | Category | What Ghostdiff sees |
-|---|---|---|
-| :globe_with_meridians: | **Network** | New hosts contacted via fetch, http, https, net, tls, DNS |
-| :key: | **Secrets** | Environment variables read — NPM_TOKEN, AWS keys, GITHUB_TOKEN |
-| :file_folder: | **Files** | Writes outside the project, reads of `.env`, `~/.ssh`, sensitive paths |
-| :computer: | **Processes** | Shell commands, child processes (exec, spawn) |
-| :package: | **Dependencies** | New packages in the lockfile — publish age, install scripts |
-| :warning: | **Untested code** | New network/env/exec/fs calls in the diff not exercised by tests |
+| Category | What Ghostdiff sees |
+|---|---|
+| **Network** | New hosts contacted via fetch, http, https, net, tls, DNS |
+| **Secrets** | Environment variables read — NPM_TOKEN, AWS keys, GITHUB_TOKEN |
+| **Files** | Writes outside the project, reads of `.env`, `~/.ssh`, sensitive paths |
+| **Processes** | Shell commands, child processes (exec, spawn) |
+| **Dependencies** | New packages in the lockfile — publish age, install scripts |
+| **Untested code** | New network/env/exec/fs calls in the diff not exercised by tests |
 
 ## How it works
 
@@ -176,11 +179,11 @@ Tested against re-created npm supply chain attacks:
 
 | Attack pattern | Caught | How |
 |---|:---:|---|
-| **event-stream** — dependency phones home | :white_check_mark: | New network host + env var read |
-| **ua-parser-js** — steals secrets + runs exec | :white_check_mark: | 5 new capabilities flagged |
-| **node-ipc** — reads ~/.ssh, writes to disk | :white_check_mark: | File read + file write + untested |
-| **colors/faker** — env-conditional sabotage | :white_check_mark: | 3 new capabilities + untested |
-| **Cryptominer** — spawns background process | :white_check_mark: | Process spawn + network call |
+| **event-stream** — dependency phones home | Yes | New network host + env var read |
+| **ua-parser-js** — steals secrets + runs exec | Yes | 5 new capabilities flagged |
+| **node-ipc** — reads ~/.ssh, writes to disk | Yes | File read + file write + untested |
+| **colors/faker** — env-conditional sabotage | Yes | 3 new capabilities + untested |
+| **Cryptominer** — spawns background process | Yes | Process spawn + network call |
 
 **0 false positives** across 20 test scenarios. Clean PRs (refactors, bug fixes, docs, type changes) produce zero findings.
 
