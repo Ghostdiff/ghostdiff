@@ -1,0 +1,76 @@
+# Ghostdiff — build plan
+
+**See the changes your diff doesn't show.** Ghostdiff runs a project's tests on the base branch and on a pull request, records what the code actually does (network, secrets, files, processes, packages), and reports what's new.
+
+## Packages
+
+| Package            | Users install / use                | What it does                                                                          |
+| ------------------ | ---------------------------------- | ------------------------------------------------------------------------------------- |
+| `@ghostdiff/core`  | internal, used by the other three  | Engine: runs tests, records what the code does, compares, scores risk, writes reports |
+| `ghostdiff` (CLI)  | `npx ghostdiff diff main`          | Run locally or in any CI                                                              |
+| `@ghostdiff/mcp`   | MCP config in Claude Code / Cursor | Lets AI agents check their own changes before opening a PR                            |
+| `ghostdiff/action` | `uses: ghostdiff/action@v1`        | Runs on every PR and posts the report as a comment (published from GitHub, not npm)   |
+
+## How the engine works
+
+1. **Two copies:** git worktrees of the base ref and the PR head; install dependencies in each.
+2. **Run tests while watching:** run the normal test command in both with a preloaded Node watcher (`NODE_OPTIONS=--import`). It records:
+   - network — hosts contacted (`fetch`/undici, `http`, `https`, `net`, `tls`, DNS)
+   - secrets — environment variables read
+   - files — writes outside the project, reads of sensitive files (`.env`, `~/.ssh`)
+   - processes — shell commands and child processes
+   - packages — which packages load at runtime
+     Each event records which file or package caused it (first stack frame outside Node internals).
+3. **Normalize:** strip nondeterminism (ports, temp paths, timestamps, random IDs).
+4. **Diff:** what's new in head vs. base.
+5. **Extra checks:**
+   - New dependencies: lockfile diff + npm registry lookup (publish age, install scripts).
+   - Static scan of the diff for newly added network/file/shell/env calls → "added but not exercised by tests".
+6. **Score risk:** new external host = high, secret read = high, package published < 7 days ago = high, new shell command = medium, …
+7. **Reports:** terminal, Markdown (PR comment), JSON (stable, versioned schema), SARIF (GitHub code scanning, Snyk, and other security tools).
+8. **Config** (`ghostdiff.config.ts`): allowed hosts, expected secrets, which severities fail the check.
+
+## Version 1 scope
+
+**In:** Node.js/TypeScript projects; any Node test runner (Vitest, Jest, node:test, Mocha); capability diff; dependency checks; "added but not tested" detection.
+
+**Later:** behavior diff (function results, API responses); affected-test selection; Python; sandboxing for untrusted code.
+
+## Build order
+
+| Step                          | Goal                                                             | Done when                                                     |
+| ----------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------- |
+| 0. Setup ✅                   | Monorepo: pnpm + Turborepo, TypeScript, Vitest, Changesets, CI   | `pnpm build` and `pnpm test` pass                             |
+| 1. Watcher (riskiest — first) | Record network/secrets/files/processes for one test run          | Works on 3 real OSS projects, including Vitest worker threads |
+| 2. Compare                    | Run base and head, diff                                          | `npx ghostdiff diff main` prints a report                     |
+| 3. Extra checks               | Dependency checks + "added but not tested"                       | Catches a new package and an untested `fetch`                 |
+| 4. Reports + Action           | Markdown, JSON, SARIF; Action posts one self-updating PR comment | Works on a test repo's PRs                                    |
+| 5. MCP server                 | `ghostdiff_run`, `ghostdiff_explain` tools                       | Claude Code can check its own change                          |
+| 6. Real-world test            | 20 real PRs, incl. re-created npm attacks                        | < 1 noisy finding per PR on average                           |
+| 7. Launch                     | Docs, README demo GIF, poll results                              | Post on X, Reddit, Hacker News                                |
+
+**Targets:** setup < 5 minutes; runtime < 2x the normal test time; short, trustworthy reports.
+
+## Safety rule
+
+Ghostdiff runs the PR's code. The Action runs only on `pull_request` (forks get no secrets) and never on `pull_request_target`. The watcher observes; it is not a sandbox — the README says so.
+
+## Decisions
+
+- License: MIT
+- Tooling: pnpm workspaces + Turborepo, TypeScript 7, Node 22+, tsup, Vitest, Changesets, Biome (lint + format)
+- Type declarations come from `tsc` (`tsconfig.build.json`), not tsup: tsup's dts step needs the TypeScript compiler API, which TypeScript 7 no longer ships. Only `@ghostdiff/core` publishes types.
+- The action's `dist/` must be committed when the action is released (GitHub runs it directly); handled in step 4.
+- Layout:
+
+```
+ghostdiff/
+├── packages/core    → @ghostdiff/core
+├── packages/cli     → ghostdiff
+├── packages/mcp     → @ghostdiff/mcp
+├── packages/action  → ghostdiff/action
+├── examples/        → sample projects to test against
+└── docs/
+```
+
+Research and background: [../research](../research)

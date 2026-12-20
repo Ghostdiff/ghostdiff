@@ -1,0 +1,19 @@
+{
+  "name": "@ghostdiff/action",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Ghostdiff GitHub Action: posts what each pull request changes at runtime.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@ghostdiff/core": "workspace:*"
+  }
+}

@@ -1,0 +1,17 @@
+name: Ghostdiff
+description: See the changes your diff doesn't show — what each pull request changes at runtime.
+branding:
+  icon: eye
+  color: purple
+inputs:
+  base-ref:
+    description: Branch or commit to compare against.
+    required: false
+    default: ${{ github.base_ref }}
+  test-command:
+    description: Command that runs the project's tests.
+    required: false
+    default: npm test
+runs:
+  using: node24
+  main: dist/index.js

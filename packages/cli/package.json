@@ -1,0 +1,32 @@
+{
+  "name": "ghostdiff",
+  "version": "0.0.1",
+  "description": "See the changes your diff doesn't show: runtime behavior and capability diffs for every pull request.",
+  "keywords": [
+    "pull-request",
+    "code-review",
+    "diff",
+    "security",
+    "ai-agents",
+    "supply-chain"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "ghostdiff": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ghostdiff/core": "workspace:*"
+  }
+}

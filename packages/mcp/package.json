@@ -1,0 +1,24 @@
+{
+  "name": "@ghostdiff/mcp",
+  "version": "0.0.0",
+  "description": "Ghostdiff MCP server: lets AI coding agents check what their changes do before opening a PR.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "ghostdiff-mcp": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@ghostdiff/core": "workspace:*"
+  }
+}
