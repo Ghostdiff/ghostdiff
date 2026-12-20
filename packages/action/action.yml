@@ -12,6 +12,19 @@ inputs:
     description: Command that runs the project's tests.
     required: false
     default: npm test
+  install:
+    description: Install dependencies in the base checkout. Set to "false" to skip.
+    required: false
+    default: "true"
+  token:
+    description: GitHub token for posting PR comments.
+    required: false
+    default: ${{ github.token }}
+outputs:
+  has-changes:
+    description: Whether any new behaviors were found ("true" or "false").
+  json:
+    description: The full report as JSON.
 runs:
   using: node24
   main: dist/index.js

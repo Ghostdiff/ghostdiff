@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { compare, watch } from "@ghostdiff/core";
+import { compare, jsonReport, markdownReport, sarifReport, watch } from "@ghostdiff/core";
 import pkg from "../package.json" with { type: "json" };
 import { diffReport, summarize } from "./report.js";
 
@@ -16,7 +16,9 @@ Usage:
       Run a command (e.g. your tests) and list what its code did.
 
 Options:
-  --json          Print the result as JSON
+  --json          Print the result as JSON (stable schema)
+  --markdown      Print the result as Markdown (same as PR comments)
+  --sarif         Print the result as SARIF (for code scanning tools)
   --no-install    diff: don't install dependencies in the <base-ref> copy
   --all           watch: also list what test tools and dependencies did on their own
   -h, --help      Show this help
@@ -37,6 +39,8 @@ export async function run(argv: string[]): Promise<RunResult> {
     options: {
       all: { type: "boolean" },
       json: { type: "boolean" },
+      markdown: { type: "boolean" },
+      sarif: { type: "boolean" },
       "no-install": { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
@@ -64,7 +68,12 @@ export async function run(argv: string[]): Promise<RunResult> {
         install: values["no-install"] !== true,
         onProgress: (message) => process.stderr.write(`${message}\n`),
       });
-      const stdout = values.json ? `${JSON.stringify(result, null, 2)}\n` : diffReport(result);
+      let stdout: string;
+      if (values.json) stdout = `${JSON.stringify(jsonReport(result, pkg.version), null, 2)}\n`;
+      else if (values.markdown) stdout = `${markdownReport(result)}\n`;
+      else if (values.sarif)
+        stdout = `${JSON.stringify(sarifReport(result, pkg.version), null, 2)}\n`;
+      else stdout = diffReport(result);
       return { exitCode: 0, stdout, stderr: "" };
     } catch (error) {
       return { exitCode: 2, stdout: "", stderr: `ghostdiff: ${(error as Error).message}\n` };
