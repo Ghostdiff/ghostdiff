@@ -4,8 +4,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { checkNewDeps, type DepFinding } from "./deps.js";
 import { type CapabilityDiff, diffEvents } from "./diff.js";
 import type { CapabilityEvent } from "./events.js";
+import { findUntested, type UntestedCall } from "./untested.js";
 import { watch } from "./watch.js";
 
 const run = promisify(execFile);
@@ -119,6 +121,8 @@ export interface CompareResult {
   base: RunSide;
   head: RunSide;
   diff: CapabilityDiff;
+  newDeps: DepFinding[];
+  untested: UntestedCall[];
 }
 
 /**
@@ -157,6 +161,12 @@ export async function compare(options: CompareOptions): Promise<CompareResult> {
     progress(`Running "${command}" on your changes…`);
     const head = await watch(command, { cwd, root, stdio: "pipe" });
 
+    progress("Checking for new dependencies and untested code…");
+    const [newDeps, untested] = await Promise.all([
+      checkNewDeps(worktree, root, pm),
+      findUntested(root, baseCommit, head.events),
+    ]);
+
     return {
       baseRef: options.baseRef,
       baseCommit,
@@ -164,6 +174,8 @@ export async function compare(options: CompareOptions): Promise<CompareResult> {
       base: { label: options.baseRef, ...base },
       head: { label: "your changes", ...head },
       diff: diffEvents(base.events, head.events),
+      newDeps,
+      untested,
     };
   } finally {
     await git(["worktree", "remove", "--force", worktree], root).catch(() => {});

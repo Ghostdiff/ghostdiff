@@ -6,6 +6,13 @@ export {
   installCommand,
   type RunSide,
 } from "./compare.js";
+export {
+  checkNewDeps,
+  type DepFinding,
+  parseNpmLock,
+  parsePnpmLock,
+  parseYarnLock,
+} from "./deps.js";
 export { type Capability, type CapabilityDiff, diffEvents, isToolOutput } from "./diff.js";
 export * from "./events.js";
 export {
@@ -16,6 +23,7 @@ export {
   packageOf,
 } from "./normalize.js";
 export { isSensitive } from "./sensitive.js";
+export { findUntested, parseDiff, type UntestedCall } from "./untested.js";
 export {
   preloadUrl,
   readEvents,
