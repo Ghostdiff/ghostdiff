@@ -1,3 +1,11 @@
+export { findMadeUpApis, type ImportBinding, packageName, parseImports } from "./apis.js";
+export {
+  type CodeFinding,
+  type FileChange,
+  type Hunk,
+  parseChanges,
+  readChanges,
+} from "./changes.js";
 export {
   type CompareOptions,
   type CompareResult,
@@ -33,3 +41,4 @@ export {
   watch,
   watcherEnv,
 } from "./watch.js";
+export { findWeakenedTests } from "./weakened.js";

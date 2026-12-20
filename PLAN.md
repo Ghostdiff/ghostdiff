@@ -96,6 +96,11 @@ Ghostdiff runs the PR's code. The Action runs only on `pull_request` (forks get 
   - 20 synthetic scenarios: 5 attack sims (event-stream, ua-parser-js, node-ipc, colors/faker, cryptominer) + 10 clean PRs + 5 feature PRs.
   - 0 false positives, 0 false negatives. All 5 attacks detected, all 10 clean PRs clean.
   - Also verified on real ofetch repo with injected attack: correctly caught new dep + untested fetch/env.
+- Weakened tests + calls that don't exist (after launch):
+  - `readChanges()` parses `git diff --unified=0` once (added and removed lines, new and deleted files, untracked files) and both checks use it.
+  - Weakened tests: deleted test/snapshot files, fewer checks than before, same `expect(x).matcher` with a different value (only when source code also changed; style rewrites like `.to.equal` → `.toBe` are ignored), `.skip`/`.only`/`xit`, conditional skips (medium), `process.env.VITEST`/`NODE_ENV === "test"` in source, test config that excludes or hides tests. Text inside quotes is ignored.
+  - Calls that don't exist: imports and `require`s of packages and Node built-ins on added lines. A separate Node process loads each module from the importing file's location and checks named imports and `pkg.method(` calls with `in`. TypeScript named imports are checked only when used as values (could be types). Path aliases from tsconfig `paths`, `@/`, `~/`, `#`, virtual modules and the project's own package names are skipped. A module that can't be loaded is never reported; only a package with no folder in any `node_modules` above the file is "not installed".
+  - Checked on 100 commits of express, pino, ofetch: 0 false "doesn't exist"; test findings only where a test was really deleted or conditionally skipped.
 - Layout:
 
 ```

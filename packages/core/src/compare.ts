@@ -4,11 +4,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { findMadeUpApis } from "./apis.js";
+import { type CodeFinding, readChanges } from "./changes.js";
 import { checkNewDeps, type DepFinding } from "./deps.js";
 import { type CapabilityDiff, diffEvents } from "./diff.js";
 import type { CapabilityEvent } from "./events.js";
 import { findUntested, type UntestedCall } from "./untested.js";
 import { watch } from "./watch.js";
+import { findWeakenedTests } from "./weakened.js";
 
 const run = promisify(execFile);
 
@@ -123,6 +126,10 @@ export interface CompareResult {
   diff: CapabilityDiff;
   newDeps: DepFinding[];
   untested: UntestedCall[];
+  /** Changes that make tests pass without making the code right. */
+  weakenedTests: CodeFinding[];
+  /** Calls to functions and packages that don't exist in the installed versions. */
+  madeUpApis: CodeFinding[];
 }
 
 /**
@@ -161,10 +168,12 @@ export async function compare(options: CompareOptions): Promise<CompareResult> {
     progress(`Running "${command}" on your changes…`);
     const head = await watch(command, { cwd, root, stdio: "pipe" });
 
-    progress("Checking for new dependencies and untested code…");
-    const [newDeps, untested] = await Promise.all([
+    progress("Checking dependencies, untested code, tests and API calls…");
+    const changes = await readChanges(root, baseCommit);
+    const [newDeps, untested, madeUpApis] = await Promise.all([
       checkNewDeps(worktree, root, pm),
       findUntested(root, baseCommit, head.events),
+      findMadeUpApis(root, changes),
     ]);
 
     return {
@@ -176,6 +185,8 @@ export async function compare(options: CompareOptions): Promise<CompareResult> {
       diff: diffEvents(base.events, head.events),
       newDeps,
       untested,
+      weakenedTests: findWeakenedTests(changes),
+      madeUpApis,
     };
   } finally {
     await git(["worktree", "remove", "--force", worktree], root).catch(() => {});

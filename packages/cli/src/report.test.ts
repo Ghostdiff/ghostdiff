@@ -13,11 +13,49 @@ function result(overrides: Partial<CompareResult> = {}): CompareResult {
     diff: { added: [], removed: [] },
     newDeps: [],
     untested: [],
+    weakenedTests: [],
+    madeUpApis: [],
     ...overrides,
   };
 }
 
 describe("diffReport", () => {
+  test("lists weakened tests and calls that don't exist", () => {
+    const text = diffReport(
+      result({
+        weakenedTests: [
+          {
+            rule: "test-skipped",
+            severity: "high",
+            file: "src/a.test.ts",
+            line: 4,
+            code: 'test.skip("x", () => {});',
+            message: "Test switched off.",
+          },
+        ],
+        madeUpApis: [
+          {
+            rule: "missing-export",
+            severity: "high",
+            file: "src/a.ts",
+            line: 1,
+            message: '"pkg" has no export named "nope" in the installed version.',
+          },
+        ],
+      }),
+    );
+    expect(text).toContain(
+      [
+        "Tests weakened (1)",
+        "  ! src/a.test.ts:4  Test switched off.",
+        '      test.skip("x", () => {});',
+        "",
+        "Calls that don't exist (1)",
+        '  ! src/a.ts:1  "pkg" has no export named "nope" in the installed version.',
+      ].join("\n"),
+    );
+  });
+
   test("says so when nothing changed", () => {
     expect(diffReport(result())).toBe(
       [

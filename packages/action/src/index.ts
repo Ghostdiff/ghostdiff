@@ -103,7 +103,9 @@ async function main() {
       result.diff.added.length > 0 ||
       result.diff.removed.length > 0 ||
       result.newDeps.length > 0 ||
-      result.untested.length > 0;
+      result.untested.length > 0 ||
+      result.weakenedTests.length > 0 ||
+      result.madeUpApis.length > 0;
 
     setOutput("has-changes", String(hasChanges));
     setOutput("json", JSON.stringify(json));

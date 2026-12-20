@@ -48,6 +48,11 @@ But the diff doesn't tell you:
 
 These are the attacks behind event-stream, ua-parser-js, node-ipc, and colors. They all passed tests. They all looked fine in the diff.
 
+And with AI writing more of the code, two new problems hide in green test runs:
+
+- An agent "fixes" a failing test by **weakening the test**: it deletes a check, changes the expected value, skips the test, or adds `if (process.env.VITEST)` to the code
+- An agent calls a function or package that **doesn't exist**: `fs.readFileAsync()`, an export from an older version, or a made-up package name that an attacker can register
+
 **Ghostdiff catches them.**
 
 ## Install
@@ -109,7 +114,7 @@ jobs:
       - uses: ghostdiff/ghostdiff@main
 ```
 
-The action posts a table of new capabilities, new dependencies, and untested code. It updates the same comment on each push — no spam.
+The action posts a table of new capabilities, new dependencies, untested code, weakened tests, and calls that don't exist. It updates the same comment on each push — no spam.
 
 ## MCP server
 
@@ -142,6 +147,8 @@ Works with Claude Code, Cursor, and any MCP-compatible agent.
 | **Processes** | Shell commands, child processes (exec, spawn) |
 | **Dependencies** | New packages in the lockfile — publish age, install scripts |
 | **Untested code** | New network/env/exec/fs calls in the diff not exercised by tests |
+| **Weakened tests** | Deleted test files, removed checks, changed expected values, `.skip` / `.only`, code that acts differently under test, test settings that hide failures |
+| **Calls that don't exist** | Imports and `pkg.method()` calls missing from the installed version; packages that aren't installed |
 
 ## How it works
 
@@ -168,7 +175,9 @@ Works with Claude Code, Cursor, and any MCP-compatible agent.
 3. **Diff** — what's new in head vs. base. Same call from a different file? Not a change.
 4. **Dep check** — lockfile diff + npm registry lookup for publish age and install scripts
 5. **Untested scan** — static analysis of the git diff for new calls not covered by the watcher
-6. **Report** — terminal, Markdown, JSON, or SARIF
+6. **Test check** — reads the test and config changes in the diff for weakened checks
+7. **API check** — loads each package the new code uses, as installed, and looks up every imported name and called function
+8. **Report** — terminal, Markdown, JSON, or SARIF
 
 ## Attack detection
 
@@ -183,6 +192,8 @@ Tested against re-created npm supply chain attacks:
 | **Cryptominer** — spawns background process | Yes | Process spawn + network call |
 
 **0 false positives** across 20 test scenarios. Clean PRs (refactors, bug fixes, docs, type changes) produce zero findings.
+
+The test and API checks were run over the last 100 commits of express, pino, and ofetch: no false "calls that don't exist", and the only test findings were in express, where a test really was deleted and two tests are skipped on old Node versions. Planted cheats (a changed expected value, a removed check, a skipped test, an `if (process.env.VITEST)` shortcut, a made-up `fs.readFileAsync()` and two made-up packages) were all caught.
 
 ## Scope
 

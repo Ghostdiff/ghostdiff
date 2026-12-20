@@ -13,9 +13,51 @@ function result(overrides: Partial<CompareResult> = {}): CompareResult {
     diff: { added: [], removed: [] },
     newDeps: [],
     untested: [],
+    weakenedTests: [],
+    madeUpApis: [],
     ...overrides,
   };
 }
+
+const weakened = {
+  rule: "checks-removed",
+  severity: "high" as const,
+  file: "src/math.test.ts",
+  line: 12,
+  code: "expect(add(2, 2)).toBe(4);",
+  message: "1 check removed (1 removed, 0 added).",
+};
+const madeUp = {
+  rule: "missing-member",
+  severity: "high" as const,
+  file: "src/load.ts",
+  line: 3,
+  code: 'fs.readFileAsync("x")',
+  message: '"node:fs" has no function "readFileAsync" in the installed version.',
+};
+
+describe("weakened tests and made-up calls", () => {
+  test("markdown lists both, and is not 'no new behavior'", () => {
+    const md = markdownReport(result({ weakenedTests: [weakened], madeUpApis: [madeUp] }));
+    expect(md).toContain("### Tests weakened (1)");
+    expect(md).toContain("| `src/math.test.ts:12` | **High:** 1 check removed");
+    expect(md).toContain("### Calls that don't exist (1)");
+    expect(md).not.toContain("No new behavior");
+  });
+
+  test("json and sarif include both", () => {
+    const json = jsonReport(result({ weakenedTests: [weakened], madeUpApis: [madeUp] }), "1.0.0");
+    expect(json).toMatchObject({ weakenedTests: [weakened], madeUpApis: [madeUp] });
+    const sarif = sarifReport(
+      result({ weakenedTests: [weakened], madeUpApis: [madeUp] }),
+      "1.0.0",
+    ) as { runs: { results: { ruleId: string; level: string }[] }[] };
+    expect(sarif.runs[0]?.results.map((r) => [r.ruleId, r.level])).toEqual([
+      ["ghostdiff/test-weakened", "error"],
+      ["ghostdiff/made-up-api", "error"],
+    ]);
+  });
+});
 
 describe("markdownReport", () => {
   test("clean report with no changes", () => {
