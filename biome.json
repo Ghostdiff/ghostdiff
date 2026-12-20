@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "includes": ["**", "!packages/action/dist", "!*.md"]
+    "includes": ["**", "!packages/action/dist", "!*.md", "!docs"]
   },
   "formatter": {
     "enabled": true,

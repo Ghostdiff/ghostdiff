@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <!-- Ghost body -->
+  <path d="M60 10 C30 10, 15 35, 15 60 L15 95 Q15 100, 20 95 Q25 90, 30 95 Q35 100, 40 95 Q45 90, 50 95 Q55 100, 60 95 Q65 90, 70 95 Q75 100, 80 95 Q85 90, 90 95 Q95 100, 100 95 Q105 100, 105 95 L105 60 C105 35, 90 10, 60 10 Z" fill="#7C3AED" opacity="0.9"/>
+  <!-- Left eye -->
+  <ellipse cx="44" cy="50" rx="9" ry="11" fill="white"/>
+  <ellipse cx="46" cy="51" rx="5" ry="6" fill="#1E1B4B"/>
+  <!-- Right eye -->
+  <ellipse cx="76" cy="50" rx="9" ry="11" fill="white"/>
+  <ellipse cx="78" cy="51" rx="5" ry="6" fill="#1E1B4B"/>
+  <!-- Diff lines on body -->
+  <line x1="35" y1="72" x2="55" y2="72" stroke="#4ADE80" stroke-width="2.5" stroke-linecap="round" opacity="0.9"/>
+  <line x1="35" y1="79" x2="65" y2="79" stroke="#F87171" stroke-width="2.5" stroke-linecap="round" opacity="0.9"/>
+  <line x1="35" y1="86" x2="50" y2="86" stroke="#4ADE80" stroke-width="2.5" stroke-linecap="round" opacity="0.9"/>
+</svg>
