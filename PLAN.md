@@ -44,7 +44,7 @@
 | 1. Watcher (riskiest — first) ✅ | Record network/secrets/files/processes for one test run          | Works on 3 real OSS projects, including Vitest worker threads |
 | 2. Compare ✅                    | Run base and head, diff                                          | `npx ghostdiff diff main` prints a report                     |
 | 3. Extra checks ✅               | Dependency checks + "added but not tested"                       | Catches a new package and an untested `fetch`                 |
-| 4. Reports + Action              | Markdown, JSON, SARIF; Action posts one self-updating PR comment | Works on a test repo's PRs                                    |
+| 4. Reports + Action ✅           | Markdown, JSON, SARIF; Action posts one self-updating PR comment | Works on a test repo's PRs                                    |
 | 5. MCP server                    | `ghostdiff_run`, `ghostdiff_explain` tools                       | Claude Code can check its own change                          |
 | 6. Real-world test               | 20 real PRs, incl. re-created npm attacks                        | < 1 noisy finding per PR on average                           |
 | 7. Launch                        | Docs, README demo GIF, poll results                              | Post on X, Reddit, Hacker News                                |
@@ -82,6 +82,11 @@ Ghostdiff runs the PR's code. The Action runs only on `pull_request` (forks get 
   - "Added but not tested": static scan of `git diff` plus untracked files for `fetch()`, `process.env`, `exec`/`spawn`, file I/O calls, cross-referenced with the head watcher events by file and kind.
   - Test files (`*.test.*`, `*.spec.*`, `__tests__/`, `tests/`) are skipped.
   - Checked on ofetch: `is-odd` flagged as new (8 years old), untested `fetch()` and `process.env` in a new telemetry file both caught.
+- Reports + Action (step 4):
+  - Three output formats: Markdown (PR comments), JSON (stable schema with version), SARIF (GitHub code scanning / Snyk).
+  - CLI: `ghostdiff diff main --markdown`, `--json`, `--sarif`.
+  - GitHub Action posts a self-updating comment (finds `<!-- ghostdiff -->` marker). Outputs `has-changes` and `json`. Also writes the job step summary.
+  - Action's `dist/` is committed (GitHub runs it directly); unignored via `.gitignore`.
 - Layout:
 
 ```

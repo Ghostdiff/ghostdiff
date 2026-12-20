@@ -22,6 +22,7 @@ export {
   type PathContext,
   packageOf,
 } from "./normalize.js";
+export { COMMENT_MARKER, jsonReport, markdownReport, sarifReport } from "./report.js";
 export { isSensitive } from "./sensitive.js";
 export { findUntested, parseDiff, type UntestedCall } from "./untested.js";
 export {
