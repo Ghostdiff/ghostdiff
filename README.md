@@ -1,13 +1,10 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
-    <img src="docs/logo.svg" alt="Ghostdiff" width="96">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/banner-light.svg">
+    <img src="docs/banner-light.svg" alt="Ghostdiff — See the changes your diff doesn't show" width="100%">
   </picture>
 </p>
-
-<h1 align="center">Ghostdiff</h1>
-
-<p align="center">See the changes your diff doesn't show.</p>
 
 <p align="center">
   <a href="#install">Install</a> &middot;
