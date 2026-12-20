@@ -1,4 +1,10 @@
-import type { CapabilityEvent, CapabilityKind, CompareResult, RunSide } from "@ghostdiff/core";
+import type {
+  CapabilityEvent,
+  CapabilityKind,
+  CodeFinding,
+  CompareResult,
+  RunSide,
+} from "@ghostdiff/core";
 
 export const SECTIONS: [CapabilityKind, string][] = [
   ["network", "Network"],
@@ -124,6 +130,19 @@ export function diffReport(result: CompareResult): string {
     }
     lines.push("");
   }
+
+  const findings = (title: string, list: CodeFinding[]) => {
+    if (list.length === 0) return;
+    lines.push(`${title} (${list.length})`);
+    for (const f of list) {
+      const at = f.line === undefined ? f.file : `${f.file}:${f.line}`;
+      lines.push(`  ${f.severity === "high" ? "!" : "-"} ${at}  ${f.message}`);
+      if (f.code) lines.push(`      ${f.code}`);
+    }
+    lines.push("");
+  };
+  findings("Tests weakened", result.weakenedTests);
+  findings("Calls that don't exist", result.madeUpApis);
 
   for (const side of [base, head]) {
     if (side.exitCode === 0) continue;

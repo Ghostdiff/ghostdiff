@@ -1,3 +1,4 @@
+import type { CodeFinding } from "./changes.js";
 import type { CompareResult } from "./compare.js";
 import type { Capability } from "./diff.js";
 import { type CapabilityKind, REPORT_SCHEMA_VERSION } from "./events.js";
@@ -61,7 +62,9 @@ export function markdownReport(result: CompareResult): string {
     diff.added.length === 0 &&
     diff.removed.length === 0 &&
     result.newDeps.length === 0 &&
-    result.untested.length === 0
+    result.untested.length === 0 &&
+    result.weakenedTests.length === 0 &&
+    result.madeUpApis.length === 0
   ) {
     lines.push(`No new behavior: your changes do the same things as ${result.baseRef}.`);
   } else {
@@ -110,6 +113,24 @@ export function markdownReport(result: CompareResult): string {
     lines.push("### Added but not tested", "", mdTable(["File", "Call"], rows), "");
   }
 
+  if (result.weakenedTests.length > 0) {
+    lines.push(
+      `### Tests weakened (${result.weakenedTests.length})`,
+      "",
+      mdTable(["Where", "What"], result.weakenedTests.map(mdFinding)),
+      "",
+    );
+  }
+
+  if (result.madeUpApis.length > 0) {
+    lines.push(
+      `### Calls that don't exist (${result.madeUpApis.length})`,
+      "",
+      mdTable(["Where", "What"], result.madeUpApis.map(mdFinding)),
+      "",
+    );
+  }
+
   if (result.base.exitCode !== 0 || result.head.exitCode !== 0) {
     lines.push(
       "> **Note:** tests that fail stop early, so some behavior may be missing from this report.",
@@ -124,6 +145,16 @@ export function markdownReport(result: CompareResult): string {
   );
 
   return lines.join("\n");
+}
+
+function where(f: CodeFinding): string {
+  return f.line === undefined ? f.file : `${f.file}:${f.line}`;
+}
+
+function mdFinding(f: CodeFinding): string[] {
+  const message = f.message.replace(/\|/g, "\\|");
+  const code = f.code ? `<br>\`${f.code.replace(/\|/g, "\\|").replace(/`/g, "'")}\`` : "";
+  return [`\`${where(f)}\``, `${f.severity === "high" ? "**High:** " : ""}${message}${code}`];
 }
 
 export { COMMENT_MARKER };
@@ -148,6 +179,8 @@ export function jsonReport(result: CompareResult, toolVersion: string): object {
     },
     newDeps: result.newDeps,
     untested: result.untested,
+    weakenedTests: result.weakenedTests,
+    madeUpApis: result.madeUpApis,
   };
 }
 
@@ -189,6 +222,13 @@ const SARIF_RULES = [
     level: "warning" as const,
   },
   { id: "ghostdiff/untested", name: "Added but not tested", level: "warning" as const },
+  { id: "ghostdiff/test-weakened", name: "Test weakened", level: "error" as const },
+  { id: "ghostdiff/test-changed", name: "Test changed with the code", level: "warning" as const },
+  {
+    id: "ghostdiff/made-up-api",
+    name: "Call to something that doesn't exist",
+    level: "error" as const,
+  },
 ];
 
 const SARIF_RULE_MAP: Record<string, string> = {
@@ -249,6 +289,24 @@ export function sarifReport(result: CompareResult, toolVersion: string): object 
     };
     entry.locations = sarifLocation(shorten(u.file), u.line);
     results.push(entry);
+  }
+
+  for (const f of result.weakenedTests) {
+    results.push({
+      ruleId: f.severity === "high" ? "ghostdiff/test-weakened" : "ghostdiff/test-changed",
+      level: f.severity === "high" ? "error" : "warning",
+      message: { text: f.message },
+      locations: sarifLocation(f.file, f.line),
+    });
+  }
+
+  for (const f of result.madeUpApis) {
+    results.push({
+      ruleId: "ghostdiff/made-up-api",
+      level: "error",
+      message: { text: f.message },
+      locations: sarifLocation(f.file, f.line),
+    });
   }
 
   const usedRuleIds = new Set(results.map((r) => r.ruleId));

@@ -1,25 +1,398 @@
 // src/index.ts
-import { appendFileSync, readFileSync as readFileSync4 } from "fs";
+import { appendFileSync, readFileSync as readFileSync6 } from "fs";
 
 // ../core/dist/index.js
-import { execFile as execFile2, spawn as spawn2 } from "child_process";
-import { existsSync as existsSync3, readFileSync as readFileSync3, realpathSync } from "fs";
+import { execFile as execFile2 } from "child_process";
+import { readFileSync as readFileSync2 } from "fs";
+import { isBuiltin } from "module";
+import path2 from "path";
+import { execFile } from "child_process";
+import { readFileSync } from "fs";
+import path from "path";
+import { promisify } from "util";
+import { execFile as execFile4, spawn as spawn2 } from "child_process";
+import { existsSync as existsSync3, readFileSync as readFileSync5, realpathSync } from "fs";
 import { mkdtemp as mkdtemp2, rm as rm2 } from "fs/promises";
 import os2 from "os";
+import path6 from "path";
+import { promisify as promisify3 } from "util";
+import { existsSync, readFileSync as readFileSync3 } from "fs";
+import path3 from "path";
+import { execFile as execFile3 } from "child_process";
+import { readFileSync as readFileSync4 } from "fs";
 import path4 from "path";
 import { promisify as promisify2 } from "util";
-import { existsSync, readFileSync } from "fs";
-import path from "path";
-import { execFile } from "child_process";
-import { readFileSync as readFileSync2 } from "fs";
-import path2 from "path";
-import { promisify } from "util";
 import { spawn } from "child_process";
 import { existsSync as existsSync2 } from "fs";
 import { mkdtemp, readdir, readFile, rm } from "fs/promises";
 import os from "os";
-import path3 from "path";
+import path5 from "path";
 import { fileURLToPath } from "url";
+var run = promisify(execFile);
+var TEST_FILE = /\.(?:test|spec|e2e)\.[^/]+$|(?:^|\/)__tests__\/|(?:^|\/)tests?\/[^/]+\.[^/]+$/;
+function parseChanges(output) {
+  const files = [];
+  let current;
+  let hunk;
+  let oldLine = 0;
+  let newLine = 0;
+  let inHeader = false;
+  for (const raw of output.split("\n")) {
+    const fm = raw.match(/^diff --git a\/(.+) b\/(.+)$/);
+    if (fm?.[2]) {
+      current = { file: fm[2], status: "modified", hunks: [] };
+      files.push(current);
+      hunk = void 0;
+      inHeader = true;
+      continue;
+    }
+    if (!current) continue;
+    if (inHeader) {
+      if (raw.startsWith("new file mode")) current.status = "added";
+      else if (raw.startsWith("deleted file mode")) current.status = "deleted";
+      else if (raw.startsWith("--- a/") && current.status === "deleted") {
+        current.file = raw.slice(6);
+      }
+    }
+    const hm = raw.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (hm?.[1] && hm[2]) {
+      inHeader = false;
+      oldLine = Number.parseInt(hm[1], 10);
+      newLine = Number.parseInt(hm[2], 10);
+      hunk = { newStart: Math.max(newLine, 1), removed: [], added: [] };
+      current.hunks.push(hunk);
+      continue;
+    }
+    if (inHeader || !hunk) continue;
+    if (raw.startsWith("+")) {
+      hunk.added.push({ line: newLine++, code: raw.slice(1) });
+    } else if (raw.startsWith("-")) {
+      hunk.removed.push({ line: oldLine++, code: raw.slice(1) });
+    }
+  }
+  return files;
+}
+async function readChanges(cwd, baseCommit) {
+  const { stdout } = await run("git", ["diff", "--unified=0", "--no-renames", baseCommit], {
+    cwd,
+    maxBuffer: 64 * 1024 * 1024
+  });
+  const changes = parseChanges(stdout);
+  const known = new Set(changes.map((c) => c.file));
+  const { stdout: untracked } = await run("git", ["ls-files", "--others", "--exclude-standard"], {
+    cwd,
+    maxBuffer: 16 * 1024 * 1024
+  });
+  for (const file of untracked.split("\n").filter(Boolean)) {
+    if (known.has(file)) continue;
+    try {
+      const content = readFileSync(path.join(cwd, file), "utf8");
+      const added = content.split("\n").map((code, i) => ({ line: i + 1, code }));
+      changes.push({ file, status: "added", hunks: [{ newStart: 1, removed: [], added }] });
+    } catch {
+    }
+  }
+  return changes;
+}
+var SOURCE = /\.(?:[cm]?js|jsx|[cm]?ts|tsx)$/;
+function namedList(list, rename) {
+  const out = [];
+  for (const part of list.split(",")) {
+    const item = part.trim();
+    if (!item || /^type\s/.test(item)) continue;
+    const m = item.match(rename);
+    if (m?.[1]) out.push([m[1], m[2] ?? m[1]]);
+  }
+  return out;
+}
+function parseImports(source2) {
+  const bindings = [];
+  const lineAt = (index) => source2.slice(0, index).split("\n").length;
+  const esm = /\bimport\s+(?!type\b)(?:([A-Za-z_$][\w$]*)\s*,?\s*)?(?:\*\s+as\s+([A-Za-z_$][\w$]*)|\{([^}]*)\})?\s*from\s*["']([^"']+)["']/g;
+  for (const m of source2.matchAll(esm)) {
+    const [, def, ns, named, specifier] = m;
+    if (!specifier || m.index === void 0) continue;
+    const line = lineAt(m.index);
+    if (def) bindings.push({ local: def, imported: "default", specifier, line });
+    if (ns) bindings.push({ local: ns, imported: "*", specifier, line });
+    if (named) {
+      for (const [imported, local] of namedList(
+        named,
+        /^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/
+      )) {
+        bindings.push({ local, imported, specifier, line });
+      }
+    }
+  }
+  const cjs = /\b(?:const|let|var)\s+(?:([A-Za-z_$][\w$]*)|\{([^}]*)\})\s*=\s*require\s*\(\s*["']([^"']+)["']\s*\)/g;
+  for (const m of source2.matchAll(cjs)) {
+    const [, whole, named, specifier] = m;
+    if (!specifier || m.index === void 0) continue;
+    const line = lineAt(m.index);
+    if (whole) bindings.push({ local: whole, imported: "*", specifier, line });
+    if (named) {
+      for (const [imported, local] of namedList(
+        named,
+        /^([A-Za-z_$][\w$]*)(?:\s*:\s*([A-Za-z_$][\w$]*))?$/
+      )) {
+        bindings.push({ local, imported, specifier, line });
+      }
+    }
+  }
+  return bindings;
+}
+function packageName(specifier) {
+  const parts = specifier.split("/");
+  return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0] ?? specifier;
+}
+function aliasPrefixes(root) {
+  const prefixes = [];
+  for (const name of ["tsconfig.json", "jsconfig.json"]) {
+    try {
+      const text = readFileSync2(path2.join(root, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"])\/\/.*$/gm, "$1");
+      const paths = text.match(/"paths"\s*:\s*\{([^}]*)\}/);
+      for (const key of paths?.[1]?.matchAll(/"([^"]+)"\s*:/g) ?? []) {
+        if (key[1]) prefixes.push(key[1].replace(/\*.*$/, ""));
+      }
+    } catch {
+    }
+  }
+  return prefixes.filter(Boolean);
+}
+function ownPackageNames(root, file) {
+  const names = /* @__PURE__ */ new Set();
+  for (let dir = path2.dirname(file); ; dir = path2.dirname(dir)) {
+    try {
+      const name = JSON.parse(readFileSync2(path2.join(dir, "package.json"), "utf8")).name;
+      if (typeof name === "string") names.add(name);
+    } catch {
+    }
+    if (dir === root || path2.dirname(dir) === dir) break;
+  }
+  return names;
+}
+function isPackageSpecifier(specifier, aliases) {
+  if (/^[./]/.test(specifier) || specifier.startsWith("#")) return false;
+  if (/^[a-z]+:/.test(specifier) && !specifier.startsWith("node:")) return false;
+  if (/^[@~]\//.test(specifier)) return false;
+  return !aliases.some((a) => specifier.startsWith(a));
+}
+var PROBE_SCRIPT = `
+const { createRequire, isBuiltin } = require("node:module");
+const { existsSync, readFileSync } = require("node:fs");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const probes = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+
+function pkgName(s) { const p = s.split("/"); return s.startsWith("@") ? p.slice(0, 2).join("/") : p[0]; }
+
+function findPackageDir(from, name) {
+  for (let dir = path.dirname(from); ; dir = path.dirname(dir)) {
+    const candidate = path.join(dir, "node_modules", name);
+    if (existsSync(path.join(candidate, "package.json"))) return candidate;
+    if (path.dirname(dir) === dir) return undefined;
+  }
+}
+
+function pick(entry) {
+  if (typeof entry === "string") return entry;
+  if (Array.isArray(entry)) { for (const e of entry) { const r = pick(e); if (r) return r; } return undefined; }
+  if (entry && typeof entry === "object") {
+    for (const k of ["node", "import", "module", "default", "require"]) if (k in entry) { const r = pick(entry[k]); if (r) return r; }
+  }
+  return undefined;
+}
+
+function esmEntry(dir, specifier) {
+  const pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8"));
+  const sub = "." + specifier.slice(pkgName(specifier).length);
+  let target;
+  if (pkg.exports !== undefined) {
+    const ex = pkg.exports;
+    const map = typeof ex === "object" && !Array.isArray(ex) && Object.keys(ex).some((k) => k.startsWith(".")) ? ex : { ".": ex };
+    target = pick(map[sub]);
+  } else if (sub === ".") {
+    target = pkg.module || pkg.main || "index.js";
+  } else {
+    target = sub;
+  }
+  return target ? path.join(dir, target) : undefined;
+}
+
+async function load(from, specifier) {
+  if (isBuiltin(specifier)) return { mod: await import(specifier) };
+  const dir = findPackageDir(from, pkgName(specifier));
+  if (!dir) return { missing: true };
+  let file;
+  try { file = createRequire(from).resolve(specifier); } catch { file = esmEntry(dir, specifier); }
+  if (!file) return {};
+  return { mod: await import(pathToFileURL(file).href) };
+}
+
+(async () => {
+  const out = [];
+  for (const p of probes) {
+    try {
+      const { mod, missing } = await load(p.from, p.specifier);
+      if (missing) { out.push({ status: "missing", absent: [] }); continue; }
+      if (!mod) { out.push({ status: "unknown", absent: [] }); continue; }
+      const def = mod.default;
+      const has = (obj, key) => obj != null && (typeof obj === "object" || typeof obj === "function") && key in obj;
+      const absent = p.names.filter((n) => {
+        if (n.startsWith("default.")) { const k = n.slice(8); return !has(def ?? mod, k) && !has(mod, k); }
+        if (n.startsWith("*.")) { const k = n.slice(2); return !has(mod, k) && !has(def, k); }
+        return !has(mod, n) && !has(def, n);
+      });
+      out.push({ status: "ok", absent });
+    } catch {
+      out.push({ status: "unknown", absent: [] });
+    }
+  }
+  process.stdout.write(JSON.stringify(out));
+  process.exit(0);
+})();
+`;
+async function probeModules(cwd, probes) {
+  if (probes.length === 0) return [];
+  const child = execFile2(process.execPath, ["-e", PROBE_SCRIPT], {
+    cwd,
+    timeout: 6e4,
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, NODE_OPTIONS: "", GHOSTDIFF_OUT: "" }
+  });
+  child.stdin?.end(JSON.stringify(probes));
+  const stdout = await new Promise((resolve) => {
+    let out = "";
+    child.stdout?.on("data", (chunk) => {
+      out += chunk;
+    });
+    child.on("close", () => resolve(out));
+    child.on("error", () => resolve(""));
+  });
+  try {
+    const parsed = JSON.parse(stdout.slice(stdout.indexOf("[")));
+    return parsed.length === probes.length ? parsed : probes.map(() => unknown());
+  } catch {
+    return probes.map(() => unknown());
+  }
+}
+function unknown() {
+  return { status: "unknown", absent: [] };
+}
+async function findMadeUpApis(root, changes) {
+  const aliases = aliasPrefixes(root);
+  const probes = [];
+  const meta = [];
+  for (const change of changes) {
+    if (change.status === "deleted" || !SOURCE.test(change.file) || TEST_FILE.test(change.file))
+      continue;
+    if (/\.d\.[cm]?ts$/.test(change.file)) continue;
+    const abs = path2.join(root, change.file);
+    let source2;
+    try {
+      source2 = readFileSync2(abs, "utf8");
+    } catch {
+      continue;
+    }
+    const added = /* @__PURE__ */ new Map();
+    for (const hunk of change.hunks) for (const l of hunk.added) added.set(l.line, l.code);
+    if (added.size === 0) continue;
+    const isTs = /\.[cm]?tsx?$/.test(change.file);
+    const own = ownPackageNames(root, abs);
+    const lines = source2.split("\n");
+    const bySpecifier = /* @__PURE__ */ new Map();
+    for (const b of parseImports(source2)) {
+      if (!isPackageSpecifier(b.specifier, aliases) || own.has(packageName(b.specifier))) continue;
+      let entry = bySpecifier.get(b.specifier);
+      if (!entry) {
+        entry = { uses: [], importLine: b.line, newImport: added.has(b.line) };
+        bySpecifier.set(b.specifier, entry);
+      }
+      const esc = b.local.replace(/\$/g, "\\$");
+      if (b.imported === "default" || b.imported === "*") {
+        const call = new RegExp(`(?<![\\w$.])${esc}\\s*\\.\\s*([A-Za-z_$][\\w$]*)\\s*\\(`, "g");
+        for (const [line, code] of added) {
+          for (const m of code.matchAll(call)) {
+            if (m[1]) {
+              entry.uses.push({
+                name: `${b.imported === "*" ? "*" : "default"}.${m[1]}`,
+                line,
+                code,
+                kind: "member"
+              });
+            }
+          }
+        }
+      } else if (added.has(b.line)) {
+        if (isTs) {
+          const asValue = new RegExp(
+            `(?<![\\w$.])(?:new\\s+)?${esc}\\s*[(.]|<${esc}[\\s/>]|\\bnew\\s+${esc}\\b`
+          );
+          const used = lines.some((code, i) => i + 1 !== b.line && asValue.test(code));
+          if (!used) continue;
+        }
+        entry.uses.push({
+          name: b.imported,
+          line: b.line,
+          code: lines[b.line - 1] ?? "",
+          kind: "named"
+        });
+      }
+    }
+    for (const [specifier, entry] of bySpecifier) {
+      if (entry.uses.length === 0 && !entry.newImport) continue;
+      if (isBuiltin(specifier) && entry.uses.length === 0) continue;
+      probes.push({
+        from: abs,
+        specifier,
+        names: [...new Set(entry.uses.map((u) => u.name))]
+      });
+      meta.push({ file: change.file, specifier, uses: entry.uses, importLine: entry.importLine });
+    }
+  }
+  const answers = await probeModules(root, probes);
+  const results = [];
+  answers.forEach((answer, i) => {
+    const m = meta[i];
+    if (!m) return;
+    if (answer.status === "missing") {
+      const pkg = packageName(m.specifier);
+      results.push({
+        rule: "missing-package",
+        severity: "high",
+        file: m.file,
+        line: m.importLine,
+        code: (readLine(root, m.file, m.importLine) ?? "").trim(),
+        message: `Package "${pkg}" is not installed. If it was made up, an attacker can publish a package with that name.`
+      });
+      return;
+    }
+    if (answer.status !== "ok") return;
+    const absent = new Set(answer.absent);
+    const seen = /* @__PURE__ */ new Set();
+    for (const use of m.uses) {
+      if (!absent.has(use.name) || seen.has(`${use.name}|${use.line}`)) continue;
+      seen.add(`${use.name}|${use.line}`);
+      const name = use.name.replace(/^(?:default|\*)\./, "");
+      results.push({
+        rule: use.kind === "named" ? "missing-export" : "missing-member",
+        severity: "high",
+        file: m.file,
+        line: use.line,
+        code: use.code.trim(),
+        message: use.kind === "named" ? `"${m.specifier}" has no export named "${name}" in the installed version.` : `"${m.specifier}" has no function "${name}" in the installed version.`
+      });
+    }
+  });
+  return results;
+}
+function readLine(root, file, line) {
+  try {
+    return readFileSync2(path2.join(root, file), "utf8").split("\n")[line - 1];
+  } catch {
+    return void 0;
+  }
+}
 function parsePnpmLock(content) {
   const pkgs = /* @__PURE__ */ new Map();
   let inPackages = false;
@@ -82,9 +455,9 @@ function lockfileName(pm) {
   }
 }
 function readLockfile(dir, pm) {
-  const file = path.join(dir, lockfileName(pm));
+  const file = path3.join(dir, lockfileName(pm));
   if (!existsSync(file)) return /* @__PURE__ */ new Map();
-  const content = readFileSync(file, "utf8");
+  const content = readFileSync3(file, "utf8");
   switch (pm) {
     case "pnpm":
       return parsePnpmLock(content);
@@ -178,9 +551,9 @@ function diffEvents(base, head) {
   const removed = [...before.entries()].filter(([id]) => !after.has(id)).map(([, c]) => c);
   return { added: added.sort(byKindThenTarget), removed: removed.sort(byKindThenTarget) };
 }
-var run = promisify(execFile);
+var run2 = promisify2(execFile3);
 var COMMENT = /^\s*(?:\/\/|\/\*|\*\s)/;
-var TEST_FILE = /\.(?:test|spec|e2e)\.[^/]+$|(?:^|\/)__tests__\/|(?:^|\/)tests?\/[^/]+\.[^/]+$/;
+var TEST_FILE2 = /\.(?:test|spec|e2e)\.[^/]+$|(?:^|\/)__tests__\/|(?:^|\/)tests?\/[^/]+\.[^/]+$/;
 var PATTERNS = [
   { kind: "network", pattern: /\bfetch\s*\(/, label: "fetch()" },
   { kind: "network", pattern: /\b(?:http|https)\.(?:get|request)\s*\(/, label: "http request" },
@@ -230,12 +603,12 @@ function parseDiff(output) {
   return result;
 }
 async function findUntested(cwd, baseCommit, headEvents) {
-  const { stdout } = await run("git", ["diff", "--unified=0", baseCommit], {
+  const { stdout } = await run2("git", ["diff", "--unified=0", baseCommit], {
     cwd,
     maxBuffer: 16 * 1024 * 1024
   });
   const fileChanges = parseDiff(stdout);
-  const { stdout: untrackedList } = await run(
+  const { stdout: untrackedList } = await run2(
     "git",
     ["ls-files", "--others", "--exclude-standard"],
     { cwd }
@@ -243,7 +616,7 @@ async function findUntested(cwd, baseCommit, headEvents) {
   for (const relFile of untrackedList.split("\n").filter(Boolean)) {
     if (fileChanges.has(relFile)) continue;
     try {
-      const content = readFileSync2(path2.join(cwd, relFile), "utf8");
+      const content = readFileSync4(path4.join(cwd, relFile), "utf8");
       const lines = content.split("\n").map((code, i) => ({ line: i + 1, code }));
       fileChanges.set(relFile, lines);
     } catch {
@@ -255,7 +628,7 @@ async function findUntested(cwd, baseCommit, headEvents) {
   }
   const results = [];
   for (const [file, lines] of fileChanges) {
-    if (TEST_FILE.test(file)) continue;
+    if (TEST_FILE2.test(file)) continue;
     for (const { line, code } of lines) {
       if (COMMENT.test(code)) continue;
       for (const { kind, pattern, label } of PATTERNS) {
@@ -293,7 +666,7 @@ async function readEvents(outDir) {
   const files = (await readdir(outDir).catch(() => [])).filter((f) => f.endsWith(".ndjson"));
   const byKey = /* @__PURE__ */ new Map();
   for (const file of files) {
-    const text = await readFile(path3.join(outDir, file), "utf8");
+    const text = await readFile(path5.join(outDir, file), "utf8");
     for (const line of text.split("\n")) {
       if (!line) continue;
       try {
@@ -307,7 +680,7 @@ async function readEvents(outDir) {
 }
 async function watch(command, options = {}) {
   const cwd = options.cwd ?? process.cwd();
-  const outDir = await mkdtemp(path3.join(os.tmpdir(), "ghostdiff-"));
+  const outDir = await mkdtemp(path5.join(os.tmpdir(), "ghostdiff-"));
   try {
     const env = watcherEnv(outDir, options.root ?? cwd, options.env);
     const child = spawn(command, { cwd, env, shell: true, stdio: options.stdio ?? "inherit" });
@@ -327,9 +700,202 @@ async function watch(command, options = {}) {
     await rm(outDir, { recursive: true, force: true });
   }
 }
-var run2 = promisify2(execFile2);
+var ASSERTION = /\bexpect\s*\(|\bexpect\.(?:assertions|hasAssertions)\b|\bassert(?:\.\w+)?\s*\(|\bt\.(?:is|not|deepEqual|true|false|truthy|falsy|throws|equal|ok|same|match)\s*\(|\.should\b/;
+var SKIP = /\b(?:it|test|describe|suite|context|bench)\s*\.\s*(?:skip|todo)\b|\b(?:xit|xtest|xdescribe|xcontext)\s*\(/;
+var SKIP_SOMETIMES = /\b(?:it|test|describe|suite)\s*\.\s*(?:skipIf|runIf)\b|\bthis\.skip\s*\(|\bt\.skip\s*\(|\bctx\.skip\s*\(/;
+var ONLY = /\b(?:it|test|describe|suite|context)\s*\.\s*only\s*\(|\b(?:fit|fdescribe)\s*\(/;
+var TEST_ENV = /process\.env\.(?:VITEST\w*|JEST_WORKER_ID|MOCHA\w*|NODE_TEST_CONTEXT)\b|process\.env\.NODE_ENV\s*[!=]==?\s*["'`]test["'`]|["'`]test["'`]\s*[!=]==?\s*process\.env\.NODE_ENV|import\.meta\.env\.(?:VITEST|MODE\s*[!=]==?\s*["'`]test)|\btypeof\s+(?:jest|vi|describe|it)\s*[!=]==?/;
+var CONFIG_FILE = /(?:^|\/)(?:vitest|vite|jest|playwright)\.config\.[^/]+$|(?:^|\/)package\.json$/;
+var CONFIG_WEAKENING = /passWithNoTests|testPathIgnorePatterns|modulePathIgnorePatterns|\bexclude\s*:|--exclude\b|\bbail\s*:\s*0|\bretry\s*:\s*[1-9]|\bretries\s*:\s*[1-9]|--testNamePattern|--grep-invert/;
+var COMMENT2 = /^\s*(?:\/\/|\/\*|\*\s|\*$)/;
+function parseCheck(code) {
+  const m = code.match(/\bexpect\s*\(/);
+  if (!m || m.index === void 0) return void 0;
+  let depth = 0;
+  for (let i = m.index + m[0].length - 1; i < code.length; i++) {
+    if (code[i] === "(") depth++;
+    else if (code[i] === ")" && --depth === 0) {
+      const rest = code.slice(i + 1).match(/^((?:\s*\.\s*[A-Za-z_$][\w$]*)+)\s*\((.+)\)\s*;?\s*$/);
+      if (!rest?.[1] || !rest[2]) return void 0;
+      const squash = (t) => t.replace(/\s+/g, "");
+      return {
+        subject: squash(code.slice(m.index, i + 1)),
+        matcher: squash(rest[1]),
+        value: squash(rest[2])
+      };
+    }
+  }
+  return void 0;
+}
+function stripStrings(code) {
+  return code.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`/g, '""');
+}
+function isCode(code) {
+  return code.trim() !== "" && !COMMENT2.test(code);
+}
+function finding(rule, severity, file, message, at) {
+  const result = { rule, severity, file, message };
+  if (at) {
+    result.line = at.line;
+    result.code = at.code.trim();
+  }
+  return result;
+}
+function findWeakenedTests(changes) {
+  const results = [];
+  const sourceChanged = changes.some(
+    (c) => c.status !== "deleted" && !TEST_FILE.test(c.file) && /\.[cm]?[jt]sx?$/.test(c.file)
+  );
+  for (const change of changes) {
+    const { file } = change;
+    const isTest = TEST_FILE.test(file);
+    const isSnapshot = /\.snap$/.test(file) || /(?:^|\/)__snapshots__\//.test(file);
+    if (change.status === "deleted" && (isTest || isSnapshot)) {
+      results.push(
+        finding(
+          "test-file-deleted",
+          "high",
+          file,
+          isSnapshot ? "Snapshot file deleted." : "Test file deleted."
+        )
+      );
+      continue;
+    }
+    if (isSnapshot) {
+      if (sourceChanged && change.status === "modified") {
+        const first = change.hunks[0];
+        results.push(
+          finding(
+            "snapshot-updated",
+            "medium",
+            file,
+            "Saved snapshots were changed together with the code they check: make sure the new output is right, not just accepted.",
+            first ? { line: first.newStart, code: first.added[0]?.code ?? "" } : void 0
+          )
+        );
+      }
+      continue;
+    }
+    if (isTest) {
+      let removedChecks = 0;
+      let addedChecks = 0;
+      let firstRemoved;
+      for (const hunk of change.hunks) {
+        const removedHere = hunk.removed.filter(
+          (l) => isCode(l.code) && ASSERTION.test(stripStrings(l.code))
+        );
+        const addedHere = hunk.added.filter(
+          (l) => isCode(l.code) && ASSERTION.test(stripStrings(l.code))
+        );
+        removedChecks += removedHere.length;
+        addedChecks += addedHere.length;
+        if (!firstRemoved && removedHere[0]) {
+          firstRemoved = { line: hunk.newStart, code: removedHere[0].code };
+        }
+        if (sourceChanged) {
+          for (const old of removedHere) {
+            const before = parseCheck(old.code);
+            if (!before) continue;
+            const now = addedHere.find((l) => {
+              const after = parseCheck(l.code);
+              return after?.subject === before.subject && after.matcher === before.matcher && after.value !== before.value;
+            });
+            if (now) {
+              results.push(
+                finding(
+                  "expectation-changed",
+                  "medium",
+                  file,
+                  `Expected value changed: was \`${old.code.trim()}\`. Check the code was fixed, not the test bent to fit it.`,
+                  now
+                )
+              );
+            }
+          }
+        }
+        for (const line of hunk.added) {
+          if (!isCode(line.code)) continue;
+          const bare = stripStrings(line.code);
+          if (SKIP.test(bare)) {
+            results.push(finding("test-skipped", "high", file, "Test switched off.", line));
+          } else if (SKIP_SOMETIMES.test(bare)) {
+            results.push(
+              finding(
+                "test-skipped-sometimes",
+                "medium",
+                file,
+                "Test skipped in some conditions: check those conditions are really needed.",
+                line
+              )
+            );
+          } else if (ONLY.test(bare)) {
+            results.push(
+              finding(
+                "test-only",
+                "high",
+                file,
+                "`.only` makes every other test in the file stop running.",
+                line
+              )
+            );
+          }
+        }
+      }
+      if (removedChecks > addedChecks && change.status !== "added") {
+        const lost = removedChecks - addedChecks;
+        results.push(
+          finding(
+            "checks-removed",
+            "high",
+            file,
+            `${lost} check${lost === 1 ? "" : "s"} removed (${removedChecks} removed, ${addedChecks} added).`,
+            firstRemoved
+          )
+        );
+      }
+      continue;
+    }
+    if (CONFIG_FILE.test(file)) {
+      for (const hunk of change.hunks) {
+        for (const line of hunk.added) {
+          if (isCode(line.code) && CONFIG_WEAKENING.test(line.code)) {
+            results.push(
+              finding(
+                "test-config-weakened",
+                "medium",
+                file,
+                "Test settings changed in a way that can hide failing or skipped tests.",
+                line
+              )
+            );
+          }
+        }
+      }
+      continue;
+    }
+    if (/\.[cm]?[jt]sx?$/.test(file)) {
+      for (const hunk of change.hunks) {
+        for (const line of hunk.added) {
+          if (isCode(line.code) && TEST_ENV.test(line.code)) {
+            results.push(
+              finding(
+                "test-special-case",
+                "high",
+                file,
+                "Code acts differently when tests are running, so tests may pass while real use fails.",
+                line
+              )
+            );
+          }
+        }
+      }
+    }
+  }
+  return results;
+}
+var run3 = promisify3(execFile4);
 async function git(args, cwd) {
-  const { stdout } = await run2("git", args, { cwd, maxBuffer: 16 * 1024 * 1024 });
+  const { stdout } = await run3("git", args, { cwd, maxBuffer: 16 * 1024 * 1024 });
   return stdout.trim();
 }
 async function resolveRef(ref, cwd) {
@@ -343,27 +909,27 @@ async function resolveRef(ref, cwd) {
 }
 function readJson(file) {
   try {
-    return JSON.parse(readFileSync3(file, "utf8"));
+    return JSON.parse(readFileSync5(file, "utf8"));
   } catch {
     return void 0;
   }
 }
 function detectPackageManager(dir, root) {
-  for (let at = dir; ; at = path4.dirname(at)) {
-    if (existsSync3(path4.join(at, "pnpm-lock.yaml"))) return "pnpm";
-    if (existsSync3(path4.join(at, "yarn.lock"))) return "yarn";
-    if (existsSync3(path4.join(at, "bun.lock")) || existsSync3(path4.join(at, "bun.lockb")))
+  for (let at = dir; ; at = path6.dirname(at)) {
+    if (existsSync3(path6.join(at, "pnpm-lock.yaml"))) return "pnpm";
+    if (existsSync3(path6.join(at, "yarn.lock"))) return "yarn";
+    if (existsSync3(path6.join(at, "bun.lock")) || existsSync3(path6.join(at, "bun.lockb")))
       return "bun";
-    if (existsSync3(path4.join(at, "package-lock.json"))) return "npm";
-    if (at === root || path4.dirname(at) === at) break;
+    if (existsSync3(path6.join(at, "package-lock.json"))) return "npm";
+    if (at === root || path6.dirname(at) === at) break;
   }
-  const declared = readJson(path4.join(root, "package.json"))?.packageManager;
+  const declared = readJson(path6.join(root, "package.json"))?.packageManager;
   const name = typeof declared === "string" ? declared.split("@")[0] : void 0;
   return name === "pnpm" || name === "yarn" || name === "bun" ? name : "npm";
 }
 function installCommand(root, pm) {
-  const pkg = readJson(path4.join(root, "package.json"));
-  const hasLockfile = ["pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb", "package-lock.json"].map((f) => path4.join(root, f)).some((f) => existsSync3(f));
+  const pkg = readJson(path6.join(root, "package.json"));
+  const hasLockfile = ["pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb", "package-lock.json"].map((f) => path6.join(root, f)).some((f) => existsSync3(f));
   const hasDeps = ["dependencies", "devDependencies", "optionalDependencies"].some(
     (k) => pkg?.[k] && Object.keys(pkg[k]).length > 0
   );
@@ -373,7 +939,7 @@ function installCommand(root, pm) {
     case "pnpm":
       return "pnpm install --frozen-lockfile";
     case "yarn":
-      return existsSync3(path4.join(root, ".yarnrc.yml")) ? "yarn install --immutable" : "yarn install --frozen-lockfile";
+      return existsSync3(path6.join(root, ".yarnrc.yml")) ? "yarn install --immutable" : "yarn install --frozen-lockfile";
     case "bun":
       return "bun install --frozen-lockfile";
     default:
@@ -399,15 +965,15 @@ async function compare(options) {
   });
   const cwd = realpathSync(options.cwd ?? process.cwd());
   const root = realpathSync(await git(["rev-parse", "--show-toplevel"], cwd));
-  const subdir = path4.relative(root, cwd);
+  const subdir = path6.relative(root, cwd);
   const baseCommit = await resolveRef(options.baseRef, root);
   const pm = detectPackageManager(cwd, root);
   const command = options.command ?? `${pm} test`;
-  const worktree = await mkdtemp2(path4.join(os2.tmpdir(), "ghostdiff-base-"));
+  const worktree = await mkdtemp2(path6.join(os2.tmpdir(), "ghostdiff-base-"));
   try {
     progress(`Checking out ${options.baseRef} (${baseCommit.slice(0, 7)}) in a temporary folder\u2026`);
     await git(["worktree", "add", "--detach", "--force", worktree, baseCommit], root);
-    const baseCwd = path4.join(worktree, subdir);
+    const baseCwd = path6.join(worktree, subdir);
     const install = options.install === false ? void 0 : installCommand(worktree, pm);
     if (install) {
       progress(`Installing dependencies for ${options.baseRef} (${install})\u2026`);
@@ -423,10 +989,12 @@ ${result.output.slice(-2e3)}`
     const base = await watch(command, { cwd: baseCwd, root: worktree, stdio: "pipe" });
     progress(`Running "${command}" on your changes\u2026`);
     const head = await watch(command, { cwd, root, stdio: "pipe" });
-    progress("Checking for new dependencies and untested code\u2026");
-    const [newDeps, untested] = await Promise.all([
+    progress("Checking dependencies, untested code, tests and API calls\u2026");
+    const changes = await readChanges(root, baseCommit);
+    const [newDeps, untested, madeUpApis] = await Promise.all([
       checkNewDeps(worktree, root, pm),
-      findUntested(root, baseCommit, head.events)
+      findUntested(root, baseCommit, head.events),
+      findMadeUpApis(root, changes)
     ]);
     return {
       baseRef: options.baseRef,
@@ -436,7 +1004,9 @@ ${result.output.slice(-2e3)}`
       head: { label: "your changes", ...head },
       diff: diffEvents(base.events, head.events),
       newDeps,
-      untested
+      untested,
+      weakenedTests: findWeakenedTests(changes),
+      madeUpApis
     };
   } finally {
     await git(["worktree", "remove", "--force", worktree], root).catch(() => {
@@ -491,7 +1061,7 @@ function markdownReport(result) {
     `**${result.baseRef}** (${result.baseCommit.slice(0, 7)}) \u2192 your changes \xB7 Tests: ${testLine(result.base, result.head)}`,
     ""
   ];
-  if (diff.added.length === 0 && diff.removed.length === 0 && result.newDeps.length === 0 && result.untested.length === 0) {
+  if (diff.added.length === 0 && diff.removed.length === 0 && result.newDeps.length === 0 && result.untested.length === 0 && result.weakenedTests.length === 0 && result.madeUpApis.length === 0) {
     lines.push(`No new behavior: your changes do the same things as ${result.baseRef}.`);
   } else {
     if (diff.added.length > 0) {
@@ -531,6 +1101,22 @@ function markdownReport(result) {
     const rows = result.untested.map((u) => [`\`${shorten(u.file)}:${u.line}\``, `\`${u.label}\``]);
     lines.push("### Added but not tested", "", mdTable(["File", "Call"], rows), "");
   }
+  if (result.weakenedTests.length > 0) {
+    lines.push(
+      `### Tests weakened (${result.weakenedTests.length})`,
+      "",
+      mdTable(["Where", "What"], result.weakenedTests.map(mdFinding)),
+      ""
+    );
+  }
+  if (result.madeUpApis.length > 0) {
+    lines.push(
+      `### Calls that don't exist (${result.madeUpApis.length})`,
+      "",
+      mdTable(["Where", "What"], result.madeUpApis.map(mdFinding)),
+      ""
+    );
+  }
   if (result.base.exitCode !== 0 || result.head.exitCode !== 0) {
     lines.push(
       "> **Note:** tests that fail stop early, so some behavior may be missing from this report.",
@@ -543,6 +1129,14 @@ function markdownReport(result) {
     COMMENT_MARKER
   );
   return lines.join("\n");
+}
+function where(f) {
+  return f.line === void 0 ? f.file : `${f.file}:${f.line}`;
+}
+function mdFinding(f) {
+  const message = f.message.replace(/\|/g, "\\|");
+  const code = f.code ? `<br>\`${f.code.replace(/\|/g, "\\|").replace(/`/g, "'")}\`` : "";
+  return [`\`${where(f)}\``, `${f.severity === "high" ? "**High:** " : ""}${message}${code}`];
 }
 function jsonReport(result, toolVersion) {
   return {
@@ -561,7 +1155,9 @@ function jsonReport(result, toolVersion) {
       removed: result.diff.removed.map(serializeCap)
     },
     newDeps: result.newDeps,
-    untested: result.untested
+    untested: result.untested,
+    weakenedTests: result.weakenedTests,
+    madeUpApis: result.madeUpApis
   };
 }
 function serializeCap(c) {
@@ -583,10 +1179,10 @@ ${value}
 GHEOF
 `);
 }
-async function ghApi(path5, options = {}) {
+async function ghApi(path7, options = {}) {
   const api = process.env.GITHUB_API_URL ?? "https://api.github.com";
   const token = input("token", process.env.GITHUB_TOKEN);
-  return fetch(`${api}${path5}`, {
+  return fetch(`${api}${path7}`, {
     ...options,
     headers: {
       Accept: "application/vnd.github+json",
@@ -638,7 +1234,7 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  const event = JSON.parse(readFileSync4(eventPath, "utf8"));
+  const event = JSON.parse(readFileSync6(eventPath, "utf8"));
   const prNumber = event.pull_request?.number ?? event.number;
   const baseRef = input("base-ref") ?? event.pull_request?.base?.ref ?? "main";
   const command = input("test-command") ?? "npm test";
@@ -655,7 +1251,7 @@ async function main() {
     });
     const md = markdownReport(result);
     const json = jsonReport(result, "0.1.0");
-    const hasChanges = result.diff.added.length > 0 || result.diff.removed.length > 0 || result.newDeps.length > 0 || result.untested.length > 0;
+    const hasChanges = result.diff.added.length > 0 || result.diff.removed.length > 0 || result.newDeps.length > 0 || result.untested.length > 0 || result.weakenedTests.length > 0 || result.madeUpApis.length > 0;
     setOutput("has-changes", String(hasChanges));
     setOutput("json", JSON.stringify(json));
     await writeSummary(md);

@@ -11,7 +11,8 @@ server.tool(
   "ghostdiff_run",
   "Run Ghostdiff: execute the project's tests on the base branch and on your changes, " +
     "then report what new behavior the changes introduce (network calls, secret reads, " +
-    "file access, child processes, new dependencies, untested code).",
+    "file access, child processes, new dependencies, untested code), plus weakened " +
+    "tests and calls to functions or packages that don't exist.",
   {
     base_ref: z.string().default("main").describe("Branch, tag or commit to compare against."),
     command: z
@@ -42,7 +43,9 @@ server.tool(
       result.diff.added.length > 0 ||
       result.diff.removed.length > 0 ||
       result.newDeps.length > 0 ||
-      result.untested.length > 0;
+      result.untested.length > 0 ||
+      result.weakenedTests.length > 0 ||
+      result.madeUpApis.length > 0;
 
     if (format === "json") {
       return {
@@ -76,8 +79,19 @@ server.tool(
     const hasUntested = /untested|not.*tested|not.*exercised/i.test(report);
     const hasYoung = /days? old|young/i.test(report);
     const hasScripts = /install script/i.test(report);
+    const hasWeakened = /tests? weakened|weakenedTests"\s*:\s*\[\s*\{/i.test(report);
+    const hasMadeUp = /calls that don't exist|madeUpApis"\s*:\s*\[\s*\{/i.test(report);
 
-    if (!hasNetwork && !hasSecrets && !hasProcess && !hasFs && !hasDeps && !hasUntested) {
+    if (
+      !hasNetwork &&
+      !hasSecrets &&
+      !hasProcess &&
+      !hasFs &&
+      !hasDeps &&
+      !hasUntested &&
+      !hasWeakened &&
+      !hasMadeUp
+    ) {
       lines.push("This report looks clean — no new capabilities or risks were detected.");
       lines.push("The changes don't introduce new network calls, secret reads, file access,");
       lines.push("child processes, or untested code paths.");
@@ -129,6 +143,21 @@ server.tool(
         lines.push("**Untested code:** Some new calls (network, secrets, file, process) were");
         lines.push("added in the diff but not exercised when the tests ran. Consider adding");
         lines.push("test coverage, or verify these paths are tested indirectly.\n");
+      }
+
+      if (hasWeakened) {
+        lines.push("**Tests weakened:** The change makes tests easier to pass: a check was");
+        lines.push("removed or rewritten, a test was skipped or deleted, or source code acts");
+        lines.push("differently under test. Undo the test change and fix the code instead,");
+        lines.push("unless the old test was really wrong; then say why in the PR.\n");
+      }
+
+      if (hasMadeUp) {
+        lines.push("**Calls that don't exist:** New code imports or calls something the");
+        lines.push("installed package doesn't have. It will crash when that line runs.");
+        lines.push("Look up the real API for the installed version. If a package is not");
+        lines.push("installed at all, don't add it until you've confirmed it is the real one:");
+        lines.push("attackers publish packages under names that AI tools make up.\n");
       }
 
       lines.push("## Suggested actions\n");
