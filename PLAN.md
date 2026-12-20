@@ -45,7 +45,7 @@
 | 2. Compare ✅                    | Run base and head, diff                                          | `npx ghostdiff diff main` prints a report                     |
 | 3. Extra checks ✅               | Dependency checks + "added but not tested"                       | Catches a new package and an untested `fetch`                 |
 | 4. Reports + Action ✅           | Markdown, JSON, SARIF; Action posts one self-updating PR comment | Works on a test repo's PRs                                    |
-| 5. MCP server                    | `ghostdiff_run`, `ghostdiff_explain` tools                       | Claude Code can check its own change                          |
+| 5. MCP server ✅                 | `ghostdiff_run`, `ghostdiff_explain` tools                       | Claude Code can check its own change                          |
 | 6. Real-world test               | 20 real PRs, incl. re-created npm attacks                        | < 1 noisy finding per PR on average                           |
 | 7. Launch                        | Docs, README demo GIF, poll results                              | Post on X, Reddit, Hacker News                                |
 
@@ -87,6 +87,11 @@ Ghostdiff runs the PR's code. The Action runs only on `pull_request` (forks get 
   - CLI: `ghostdiff diff main --markdown`, `--json`, `--sarif`.
   - GitHub Action posts a self-updating comment (finds `<!-- ghostdiff -->` marker). Outputs `has-changes` and `json`. Also writes the job step summary.
   - Action's `dist/` is committed (GitHub runs it directly); unignored via `.gitignore`.
+- MCP server (step 5):
+  - `ghostdiff_run`: runs `compare()` and returns markdown or JSON. Params: `base_ref`, `command`, `cwd`, `install`, `format`.
+  - `ghostdiff_explain`: takes a report string, pattern-matches findings, returns structured guidance on what to review and what to do.
+  - Server uses `@modelcontextprotocol/sdk` with stdio transport. Split into `server.ts` (testable) and `index.ts` (stdio entry).
+  - Add to Claude Code: `"ghostdiff": { "command": "npx", "args": ["ghostdiff-mcp"] }` in MCP config.
 - Layout:
 
 ```

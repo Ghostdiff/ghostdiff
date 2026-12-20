@@ -1,2 +1,5 @@
-process.stderr.write("@ghostdiff/mcp is not implemented yet (build step 5).\n");
-process.exitCode = 1;
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import server from "./server.js";
+
+const transport = new StdioServerTransport();
+await server.connect(transport);
