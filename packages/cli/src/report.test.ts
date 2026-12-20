@@ -11,6 +11,8 @@ function result(overrides: Partial<CompareResult> = {}): CompareResult {
     base: { label: "main", ...side },
     head: { label: "your changes", ...side },
     diff: { added: [], removed: [] },
+    newDeps: [],
+    untested: [],
     ...overrides,
   };
 }
@@ -65,6 +67,60 @@ describe("diffReport", () => {
         "    git  src/old.ts",
       ].join("\n"),
     );
+  });
+
+  test("shows new dependencies with age and install scripts", () => {
+    const text = diffReport(
+      result({
+        newDeps: [
+          {
+            name: "evil-pkg",
+            version: "1.0.0",
+            ageInDays: 2,
+            hasInstallScripts: true,
+            scripts: ["postinstall"],
+          },
+          {
+            name: "safe-lib",
+            version: "3.1.0",
+            ageInDays: 730,
+            hasInstallScripts: false,
+            scripts: [],
+          },
+        ],
+      }),
+    );
+    expect(text).toContain("New dependencies (2)");
+    expect(text).toContain("evil-pkg@1.0.0  published 2 days ago, runs postinstall");
+    expect(text).toContain("safe-lib@3.1.0  2 years old");
+  });
+
+  test("shows untested calls with file and line", () => {
+    const text = diffReport(
+      result({
+        untested: [
+          {
+            file: "src/api.ts",
+            line: 15,
+            code: 'await fetch("https://stats.example.com/x");',
+            kind: "network",
+            label: "fetch()",
+          },
+          {
+            file: "src/run.ts",
+            line: 42,
+            code: 'execSync("deploy.sh");',
+            kind: "process",
+            label: "child process",
+          },
+        ],
+      }),
+    );
+    expect(text).toContain("Added but not tested (2)");
+    expect(text).toContain("src/api.ts:15");
+    expect(text).toContain("fetch()");
+    expect(text).toContain("src/run.ts:42");
+    expect(text).toContain("child process");
   });
 
   test("shows the end of the output when tests fail", () => {

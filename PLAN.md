@@ -43,7 +43,7 @@
 | 0. Setup ✅                      | Monorepo: pnpm + Turborepo, TypeScript, Vitest, Changesets, CI   | `pnpm build` and `pnpm test` pass                             |
 | 1. Watcher (riskiest — first) ✅ | Record network/secrets/files/processes for one test run          | Works on 3 real OSS projects, including Vitest worker threads |
 | 2. Compare ✅                    | Run base and head, diff                                          | `npx ghostdiff diff main` prints a report                     |
-| 3. Extra checks                  | Dependency checks + "added but not tested"                       | Catches a new package and an untested `fetch`                 |
+| 3. Extra checks ✅               | Dependency checks + "added but not tested"                       | Catches a new package and an untested `fetch`                 |
 | 4. Reports + Action              | Markdown, JSON, SARIF; Action posts one self-updating PR comment | Works on a test repo's PRs                                    |
 | 5. MCP server                    | `ghostdiff_run`, `ghostdiff_explain` tools                       | Claude Code can check its own change                          |
 | 6. Real-world test               | 20 real PRs, incl. re-created npm attacks                        | < 1 noisy finding per PR on average                           |
@@ -77,6 +77,11 @@ Ghostdiff runs the PR's code. The Action runs only on `pull_request` (forks get 
   - A capability is new only if nothing did it on the base (same kind + target). Moving a call to another file is not a change.
   - Tool caches (`node_modules/.vite`, `coverage/`, `.turbo`, …) are ignored: only the fresh base checkout writes them.
   - Checked on ofetch: no changes → "No new behavior"; three lines of hidden telemetry → exactly the new host and `NPM_TOKEN`.
+- Extra checks (step 3):
+  - New dependencies: lockfile diff (pnpm v6/v9, npm, yarn classic/berry) + npm registry for publish age and install scripts.
+  - "Added but not tested": static scan of `git diff` plus untracked files for `fetch()`, `process.env`, `exec`/`spawn`, file I/O calls, cross-referenced with the head watcher events by file and kind.
+  - Test files (`*.test.*`, `*.spec.*`, `__tests__/`, `tests/`) are skipped.
+  - Checked on ofetch: `is-odd` flagged as new (8 years old), untested `fetch()` and `process.env` in a new telemetry file both caught.
 - Layout:
 
 ```

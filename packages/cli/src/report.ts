@@ -94,6 +94,37 @@ export function diffReport(result: CompareResult): string {
     if (diff.added.length > 0) section("New in your changes", diff.added);
     if (diff.removed.length > 0) section("No longer happens", diff.removed);
   }
+  if (result.newDeps.length > 0) {
+    lines.push(`New dependencies (${result.newDeps.length})`);
+    for (const dep of result.newDeps) {
+      const flags: string[] = [];
+      if (dep.ageInDays !== undefined && dep.ageInDays < 7)
+        flags.push(`published ${dep.ageInDays} days ago`);
+      else if (dep.ageInDays !== undefined)
+        flags.push(
+          dep.ageInDays < 365
+            ? `${Math.floor(dep.ageInDays / 30)} months old`
+            : `${Math.floor(dep.ageInDays / 365)} years old`,
+        );
+      if (dep.hasInstallScripts) flags.push(`runs ${dep.scripts.join(", ")}`);
+      const note = flags.length > 0 ? `  ${flags.join(", ")}` : "";
+      lines.push(`  ${dep.name}@${dep.version}${note}`);
+    }
+    lines.push("");
+  }
+
+  if (result.untested.length > 0) {
+    lines.push(`Added but not tested (${result.untested.length})`);
+    const width = Math.min(
+      44,
+      Math.max(...result.untested.map((u) => `${shorten(u.file)}:${u.line}`.length)),
+    );
+    for (const u of result.untested) {
+      lines.push(`  ${`${shorten(u.file)}:${u.line}`.padEnd(width)}  ${u.label}`);
+    }
+    lines.push("");
+  }
+
   for (const side of [base, head]) {
     if (side.exitCode === 0) continue;
     lines.push(`Tests failed on ${side.label}. Last lines of output:`);
