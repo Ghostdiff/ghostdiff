@@ -47,7 +47,7 @@
 | 4. Reports + Action ✅           | Markdown, JSON, SARIF; Action posts one self-updating PR comment | Works on a test repo's PRs                                    |
 | 5. MCP server ✅                 | `ghostdiff_run`, `ghostdiff_explain` tools                       | Claude Code can check its own change                          |
 | 6. Real-world test ✅            | 20 real PRs, incl. re-created npm attacks                        | < 1 noisy finding per PR on average                           |
-| 7. Launch                        | Docs, README demo GIF, poll results                              | Post on X, Reddit, Hacker News                                |
+| 7. Launch ✅                     | Docs, README demo GIF, poll results                              | Post on X, Reddit, Hacker News                                |
 
 **Targets:** setup < 5 minutes; runtime < 2x the normal test time; short, trustworthy reports.
 
