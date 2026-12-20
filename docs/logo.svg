@@ -1,14 +1,65 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-  <!-- Ghost body -->
-  <path d="M60 10 C30 10, 15 35, 15 60 L15 95 Q15 100, 20 95 Q25 90, 30 95 Q35 100, 40 95 Q45 90, 50 95 Q55 100, 60 95 Q65 90, 70 95 Q75 100, 80 95 Q85 90, 90 95 Q95 100, 100 95 Q105 100, 105 95 L105 60 C105 35, 90 10, 60 10 Z" fill="#7C3AED" opacity="0.9"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#A78BFA"/>
+      <stop offset="100%" stop-color="#6D28D9"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#C4B5FD" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#7C3AED" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="eyeshine" cx="0.35" cy="0.3" r="0.5">
+      <stop offset="0%" stop-color="#E0E7FF"/>
+      <stop offset="100%" stop-color="#C7D2FE"/>
+    </radialGradient>
+    <filter id="shadow" x="-10%" y="-5%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#4C1D95" flood-opacity="0.35"/>
+    </filter>
+    <clipPath id="bodyClip">
+      <path d="M256 52 C152 52, 72 140, 72 244 L72 400 C72 400, 88 372, 108 392 C128 412, 140 400, 158 380 C176 360, 190 392, 210 408 C230 424, 240 390, 256 376 C272 390, 282 424, 302 408 C322 392, 336 360, 354 380 C372 400, 384 412, 404 392 C424 372, 440 400, 440 400 L440 244 C440 140, 360 52, 256 52 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Soft outer glow -->
+  <ellipse cx="256" cy="260" rx="200" ry="210" fill="url(#glow)"/>
+
+  <!-- Ghost body with shadow -->
+  <g filter="url(#shadow)">
+    <path d="M256 52 C152 52, 72 140, 72 244 L72 400 C72 400, 88 372, 108 392 C128 412, 140 400, 158 380 C176 360, 190 392, 210 408 C230 424, 240 390, 256 376 C272 390, 282 424, 302 408 C322 392, 336 360, 354 380 C372 400, 384 412, 404 392 C424 372, 440 400, 440 400 L440 244 C440 140, 360 52, 256 52 Z" fill="url(#body)"/>
+  </g>
+
+  <!-- Highlight on head -->
+  <ellipse cx="220" cy="140" rx="80" ry="50" fill="white" opacity="0.08" transform="rotate(-15, 220, 140)"/>
+
   <!-- Left eye -->
-  <ellipse cx="44" cy="50" rx="9" ry="11" fill="white"/>
-  <ellipse cx="46" cy="51" rx="5" ry="6" fill="#1E1B4B"/>
+  <ellipse cx="196" cy="210" rx="38" ry="46" fill="url(#eyeshine)"/>
+  <ellipse cx="204" cy="214" rx="20" ry="26" fill="#1E1B4B"/>
+  <circle cx="194" cy="202" r="7" fill="white" opacity="0.8"/>
+
   <!-- Right eye -->
-  <ellipse cx="76" cy="50" rx="9" ry="11" fill="white"/>
-  <ellipse cx="78" cy="51" rx="5" ry="6" fill="#1E1B4B"/>
-  <!-- Diff lines on body -->
-  <line x1="35" y1="72" x2="55" y2="72" stroke="#4ADE80" stroke-width="2.5" stroke-linecap="round" opacity="0.9"/>
-  <line x1="35" y1="79" x2="65" y2="79" stroke="#F87171" stroke-width="2.5" stroke-linecap="round" opacity="0.9"/>
-  <line x1="35" y1="86" x2="50" y2="86" stroke="#4ADE80" stroke-width="2.5" stroke-linecap="round" opacity="0.9"/>
+  <ellipse cx="316" cy="210" rx="38" ry="46" fill="url(#eyeshine)"/>
+  <ellipse cx="324" cy="214" rx="20" ry="26" fill="#1E1B4B"/>
+  <circle cx="314" cy="202" r="7" fill="white" opacity="0.8"/>
+
+  <!-- Diff lines on the belly, clipped to body -->
+  <g clip-path="url(#bodyClip)" opacity="0.85">
+    <!-- + line -->
+    <g>
+      <text x="142" y="308" font-family="monospace" font-size="22" font-weight="700" fill="#4ADE80">+</text>
+      <rect x="162" y="294" width="100" height="4" rx="2" fill="#4ADE80"/>
+      <rect x="272" y="294" width="56" height="4" rx="2" fill="#4ADE80" opacity="0.5"/>
+    </g>
+    <!-- - line -->
+    <g>
+      <text x="142" y="336" font-family="monospace" font-size="22" font-weight="700" fill="#F87171">-</text>
+      <rect x="162" y="322" width="140" height="4" rx="2" fill="#F87171"/>
+    </g>
+    <!-- + line -->
+    <g>
+      <text x="142" y="364" font-family="monospace" font-size="22" font-weight="700" fill="#4ADE80">+</text>
+      <rect x="162" y="350" width="80" height="4" rx="2" fill="#4ADE80"/>
+      <rect x="252" y="350" width="68" height="4" rx="2" fill="#4ADE80" opacity="0.5"/>
+      <rect x="330" y="350" width="40" height="4" rx="2" fill="#4ADE80" opacity="0.3"/>
+    </g>
+  </g>
 </svg>
