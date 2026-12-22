@@ -125,7 +125,7 @@ Let your AI coding agent check its own changes before opening a PR.
   "mcpServers": {
     "ghostdiff": {
       "command": "npx",
-      "args": ["ghostdiff-mcp"]
+      "args": ["-y", "@ghostdiff/mcp"]
     }
   }
 }

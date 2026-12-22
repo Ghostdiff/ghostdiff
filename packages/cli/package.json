@@ -1,6 +1,6 @@
 {
   "name": "ghostdiff",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "See the changes your diff doesn't show: runtime behavior and capability diffs for every pull request.",
   "keywords": [
     "pull-request",
@@ -11,12 +11,21 @@
     "supply-chain"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ghostdiff/ghostdiff.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/Ghostdiff/ghostdiff#readme",
+  "bugs": "https://github.com/Ghostdiff/ghostdiff/issues",
   "type": "module",
   "bin": {
     "ghostdiff": "./dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22"
@@ -24,9 +33,14 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepack": "sed -e 's#\"docs/#\"https://raw.githubusercontent.com/Ghostdiff/ghostdiff/main/docs/#g' -e 's#(docs/#(https://github.com/Ghostdiff/ghostdiff/blob/main/docs/#g' -e 's#(examples/#(https://github.com/Ghostdiff/ghostdiff/blob/main/examples/#g' -e 's#(RESULTS.md#(https://github.com/Ghostdiff/ghostdiff/blob/main/RESULTS.md#g' ../../README.md > README.md && cp ../../LICENSE ."
   },
   "dependencies": {
     "@ghostdiff/core": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

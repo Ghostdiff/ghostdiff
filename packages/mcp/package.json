@@ -1,14 +1,22 @@
 {
   "name": "@ghostdiff/mcp",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Ghostdiff MCP server: lets AI coding agents check what their changes do before opening a PR.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ghostdiff/ghostdiff.git",
+    "directory": "packages/mcp"
+  },
+  "homepage": "https://github.com/Ghostdiff/ghostdiff#readme",
+  "bugs": "https://github.com/Ghostdiff/ghostdiff/issues",
   "type": "module",
   "bin": {
     "ghostdiff-mcp": "./dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22"
@@ -16,11 +24,16 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "prepack": "cp ../../LICENSE ."
   },
   "dependencies": {
     "@ghostdiff/core": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.6.7"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

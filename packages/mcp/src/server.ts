@@ -4,7 +4,7 @@ import { z } from "zod";
 
 const server = new McpServer({
   name: "ghostdiff",
-  version: "0.0.1",
+  version: "0.1.0",
 });
 
 server.tool(
