@@ -8,3 +8,5 @@ coverage/
 .env
 .env.*
 .ghostdiff/
+packages/*/README.md
+packages/*/LICENSE

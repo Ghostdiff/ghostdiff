@@ -1,8 +1,15 @@
 {
   "name": "@ghostdiff/core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Ghostdiff engine: records what code does at runtime and diffs it between two versions.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ghostdiff/ghostdiff.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/Ghostdiff/ghostdiff#readme",
+  "bugs": "https://github.com/Ghostdiff/ghostdiff/issues",
   "type": "module",
   "exports": {
     ".": {
@@ -12,7 +19,8 @@
     "./preload": "./dist/preload.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22"
@@ -20,6 +28,11 @@
   "scripts": {
     "build": "tsup && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepack": "cp ../../LICENSE ."
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }
